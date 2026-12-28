@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rise</title>
+<meta name="claude:search" content="Rise is a daily discipline app told through Renaissance paintings. You pray, add as many tasks as you like, tick them or log how much you did, and close the day by completing a Bible verse. Colour floods into a great painting as the day fills, a month of good days pieces a painting together, and new paintings are unveiled as you rise. A vivid Christian habit tracker, prayer list, focus timer and accountability journal.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Pray, keep your word, and let the light in, one day at a time.">
+<meta name="theme-color" content="#210a1e">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rise">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<figure id="painting">
+  <img id="still" alt="">
+  <canvas id="canvas" aria-hidden="true"></canvas>
+  <img id="vigil" alt="" hidden>
+</figure>
+<main id="app"></main>
+<nav id="tabs" aria-label="Rise" hidden></nav>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Rise needs JavaScript to keep your days.</noscript>
+<script src="js/data.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/light.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

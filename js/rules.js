@@ -1,0 +1,162 @@
+// The rules of the day. Pure functions only: no screen, no storage, no clock.
+(function (root) {
+  const D = typeof module !== 'undefined' ? require('./data.js') : root.RiseData;
+  const DAY_STARTS_AT = 3;   // a night that runs past midnight still belongs to its day
+  const WINDOW = 14, STEADY = 10;
+
+  const pad = n => String(n).padStart(2, '0');
+  const keyOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  function dayKey(now, turn) { const d = new Date(now); d.setHours(d.getHours() - (turn == null ? DAY_STARTS_AT : turn)); return keyOf(d); }
+  function toDate(key) { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12); }
+  function addDays(key, n) { const d = toDate(key); d.setDate(d.getDate() + n); return keyOf(d); }
+  const between = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
+
+  const share = day => !day || !day.tasks || !day.tasks.length ? 0
+    : day.tasks.reduce((s, t) => s + Math.min(1, Math.max(0, t.progress || 0)), 0) / day.tasks.length;
+  // Good: prayed, and enough of the picked work was done. The person chooses what enough means.
+  const isGood = (day, rule) => !!(day && day.prayed && day.tasks && day.tasks.length && (
+    rule === 'all' ? share(day) > 1 - 1e-9 : rule === 'one' ? day.tasks.some(t => t.progress >= 1) : share(day) > .5 + 1e-9));
+
+  // Walk the days in order. Today only counts once it is closed.
+  function standing(days, start, today, rule) {
+    let good = 0, rank = 0; const run = [];
+    for (let k = start; k <= today; k = addDays(k, 1)) {
+      if (k === today && !(days[k] && days[k].closed)) break;
+      const g = isGood(days[k], rule);
+      run.push(g ? 1 : 0); if (run.length > WINDOW) run.shift();
+      if (g) good++;
+      const next = D.RANKS[rank + 1];
+      if (next && good >= next.need && run.reduce((a, b) => a + b, 0) >= STEADY) rank++;
+    }
+    return { good, rank, recent: run.reduce((a, b) => a + b, 0) };
+  }
+
+  // How far off the next painting is, in words and never in numbers.
+  function nearness(s, rank) {
+    const next = D.RANKS[rank + 1];
+    if (!next) return 'There is no painting after this one. Keep the light.';
+    const left = next.need - s.good;
+    if (left <= 0) return 'You have done the work. Now be steady a little longer.';
+    if (left <= 3) return 'The next painting is very close.';
+    if (left <= (next.need - D.RANKS[rank].need) * .4) return 'The next painting is not far now.';
+    return 'The next painting is still in the dark.';
+  }
+
+  const missed = (days, start, key, rule) => key >= start && !isGood(days[key], rule);
+
+  // One verse for seven nights. Each night a few more words are missing.
+  function verseFor(start, today, own) {
+    const n = Math.max(0, between(start, today)), night = n % 7;
+    const v = own && own.text ? [own.ref || '', own.text] : D.VERSES[Math.floor(n / 7) % D.VERSES.length];
+    const words = v[1].split(/\s+/);
+    const order = words.map((_, i) => i).sort((a, b) => (a * 7919 + 13) % 101 - (b * 7919 + 13) % 101 || a - b);
+    const hide = new Set(order.slice(0, Math.min(words.length, 3 + night)));
+    return { ref: v[0], words: words.map((w, i) => ({ w, hidden: hide.has(i) })), night };
+  }
+
+  /* ---- Reading plain words without an AI ---- */
+  const HINTS = {
+    food: /\b(eat|eating|meal|cook|sugar|water|protein|vegetable|fruit|breakfast|lunch|dinner|snack|fast food|calorie|soda|drink|diet)/i,
+    body: /\b(run|walk|gym|lift|press-?ups?|push-?ups?|pull-?ups?|squat|sit-?ups?|swim|cycle|bike|stretch|sleep|bed|workout|train|exercise|football|boxing|km|miles)/i,
+    spirit: /\b(pray|bible|gospel|psalm|scripture|church|silence|thank|forgive|worship|kind|verse|god|call|visit)/i
+  };
+  function areaOf(text) {
+    for (const a of ['spirit', 'food', 'body']) if (HINTS[a].test(text)) return a;
+    return 'mind';
+  }
+
+  function minutes(text) {
+    const h = /(\d+(?:\.\d+)?)\s*(?:h\b|hrs?\b|hours?\b)/i.exec(text), m = /(\d+)\s*(?:m\b|mins?\b|minutes?\b)/i.exec(text);
+    if (h || m) return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0);
+    if (/\b(an|one) hour\b/i.test(text)) return 60;
+    const km = /(\d+(?:\.\d+)?)\s*(?:km|k)\b/i.exec(text); if (km) return km[1] * 7;
+    const mi = /(\d+(?:\.\d+)?)\s*miles?\b/i.exec(text); if (mi) return mi[1] * 11;
+    const p = /(\d+)\s*pages?\b/i.exec(text); if (p) return p[1] * 2;
+    return 30;
+  }
+
+  function tooMuch(tasks, days, key) {
+    const mins = tasks.reduce((s, t) => s + (t.target && t.unit === 'min' ? t.target : t.target ? minutes(t.target + ' ' + t.unit) : minutes(t.text)), 0);
+    if (mins >= 480 || tasks.length > 8) return 'That is a very full day. Something could wait.';
+    const past = [];
+    for (let i = 1; i <= 10; i++) { const d = days[addDays(key, -i)]; if (d && d.tasks && d.tasks.length >= tasks.length) past.push(share(d)); }
+    if (tasks.length >= 3 && past.length >= 3 && past.reduce((a, b) => a + b, 0) / past.length < .5) return 'Lists this long have been slipping. A shorter one may serve you better.';
+    return '';
+  }
+
+  const STOP = new Set('the and for with that this from your you did was were have had just all day one per before after every minutes minute hours hour pages page about got done finished only then today'.split(' '));
+  const stems = s => (s.toLowerCase().match(/[a-z]{3,}/g) || []).filter(w => !STOP.has(w))
+    .map(w => ({ ran: 'run', ate: 'eat', wrote: 'write', slept: 'sleep' }[w] || w).slice(0, 4));
+  function amount(said, task, target) {
+    let m;
+    if ((m = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent)/i.exec(said))) return Math.min(1, m[1] / 100);
+    if ((m = /(\d+(?:\.\d+)?)\s*(?:of|\/|out of)\s*(?:the\s*)?(\d+(?:\.\d+)?)/i.exec(said)) && +m[2]) return Math.min(1, m[1] / m[2]);
+    if (/\b(didn.?t|did not|skipped|couldn.?t|could not|forgot|haven.?t|have not|never|failed|missed)\b/i.test(said)) return 0;
+    if (/\bhalf\b/i.test(said)) return .5;
+    if (/\b(most|nearly|almost)\b/i.test(said)) return .8;
+    if (/\b(a bit|a little|some of|started)\b/i.test(said)) return .25;
+    const a = /\d+(?:\.\d+)?/.exec(said), b = target ? [target] : /\d+(?:\.\d+)?/.exec(task);
+    if (a && b && +b[0]) return Math.min(1, a[0] / b[0]);
+    return 1;
+  }
+  // "Ran 3 of 5 km, skipped the reading" -> [{ i, progress }]
+  function readNote(note, tasks) {
+    if (/^\W*(i\s+)?(did|finished|done)?\s*(it all|everything|all of it|all done|all three)\W*$/i.test(note)) return tasks.map((_, i) => ({ i, progress: 1 }));
+    const out = new Map();
+    for (const part of note.split(/[,;\n]|\.(?!\d)|\bbut\b|\band\b|\bthen\b/i)) {
+      const s = stems(part); if (!s.length) continue;
+      let best = -1, score = 0;
+      tasks.forEach((t, i) => { const n = stems(t.text + ' ' + (t.unit || '')).filter(w => s.includes(w)).length; if (n > score) { score = n; best = i; } });
+      if (best >= 0) out.set(best, amount(part, tasks[best].text, tasks[best].target));
+    }
+    if (!out.size) {
+      const open = tasks.map((t, i) => [t, i]).filter(([t]) => (t.progress || 0) < 1);
+      if (open.length === 1 && /\d|\b(done|did|finished|half|most|nearly|almost|skipped|didn.?t)\b/i.test(note)) out.set(open[0][1], amount(note, open[0][0].text, open[0][0].target));
+    }
+    return [...out].map(([i, progress]) => ({ i, progress }));
+  }
+
+  /* ---- Tasks that repeat, and adding in plain words ---- */
+  const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  // What is on a day: what was saved, plus anything that repeats and has not been saved there yet.
+  function tasksOn(days, habits, key, today) {
+    const day = days[key], saved = (day && day.tasks) || [];
+    if (key < today && day) return saved;
+    const have = new Set(saved.map(t => t.hid)), skip = new Set((day && day.skip) || []), wd = toDate(key).getDay();
+    return saved.concat((habits || []).filter(h => h.days.includes(wd) && key >= h.from && !(h.until && key > h.until) && !have.has(h.id) && !skip.has(h.id))
+      .map(h => ({ id: h.id + '.' + key, hid: h.id, text: h.text, area: h.area, target: h.target || 0, unit: h.unit || '', progress: 0 })));
+  }
+
+  const UNIT = '(minutes?|mins?|hours?|hrs?|km|kilomet(?:re|er)s?|miles?|pages?|chapters?|verses?|glasses|glass|litres?|liters?|reps?|sets?|steps|press-?ups?|push-?ups?|pull-?ups?|sit-?ups?|squats?|servings?|people|things|laps?|words)';
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  // "Run 5 km every Monday and Friday" -> what, how much, which days
+  function parseTask(raw) {
+    let text = raw.replace(/\s+/g, ' ').trim(), days = [], m;
+    if ((m = /\b(every ?day|daily|each day)\b/i.exec(text))) { days = [0, 1, 2, 3, 4, 5, 6]; text = text.replace(m[0], ''); }
+    else if ((m = /\b(?:every |on )?weekdays?\b/i.exec(text))) { days = [1, 2, 3, 4, 5]; text = text.replace(m[0], ''); }
+    else if ((m = /\b(?:every|each)\s+((?:(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*(?:\s*(?:,|and|&)\s*|\s+)?)+)/i.exec(text))) {
+      days = [...new Set((m[1].toLowerCase().match(/sun|mon|tue|wed|thu|fri|sat/g) || []).map(d => WEEK.indexOf(d)))].sort(); text = text.replace(m[0], ' ');
+    }
+    let target = 0, unit = ''; const area = areaOf(raw);
+    if ((m = new RegExp('(?:\\bfor\\s+)?(\\d+(?:\\.\\d+)?)\\s*' + UNIT + '\\b(?:\\s+of(?=\\s))?', 'i').exec(text)) && +m[1] > 0) {
+      target = +m[1]; unit = m[2].toLowerCase();
+      if (/^(hour|hr)/.test(unit)) { target *= 60; unit = 'min'; } else if (/^min/.test(unit)) unit = 'min'; else if (/^kilo/.test(unit)) unit = 'km';
+      const rest = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+      text = !rest || /^(do|did)$/i.test(rest) ? m[2] : rest;
+    }
+    return { text: cap(text.replace(/\s+/g, ' ').replace(/[\s,.]+$/, '').trim()), area, target, unit, days };
+  }
+
+  // What all the days have added up to.
+  function harvest(days, from, to, rule) {
+    const sum = {}; let prayers = 0, done = 0, good = 0;
+    for (const k in days) if (k >= from && k <= to) {
+      const d = days[k]; if (d.prayed) prayers++; if (isGood(d, rule)) good++;
+      for (const t of d.tasks || []) { if (t.progress >= 1) done++; if (t.target && t.progress) { const u = t.unit || 'times'; (sum[u] = sum[u] || { unit: u, total: 0, area: t.area }).total += t.target * Math.min(1, t.progress); } }
+    }
+    return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
+  }
+
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, standing, nearness, missed, verseFor, areaOf, minutes, tooMuch, readNote };
+  if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
+})(typeof self !== 'undefined' ? self : this);
