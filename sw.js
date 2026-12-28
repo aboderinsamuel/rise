@@ -1,6 +1,6 @@
 // Keeps Rise working with no connection. Raise the number when art, fonts or textures change.
-const CACHE = 'rise-2';
-const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/data.js', 'js/rules.js', 'js/store.js', 'js/ai.js', 'js/light.js', 'js/app.js',
+const CACHE = 'rise-3';
+const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/supabase-2.120.0.js', 'js/config.js', 'js/data.js', 'js/rules.js', 'js/store.js', 'js/ai.js', 'js/light.js', 'js/app.js',
   'fonts/figtree.woff2', 'fonts/ebgaramond-normal.woff2', 'fonts/ebgaramond-italic.woff2', 'tex/paint.webp', 'tex/spirit.webp', 'tex/mind.webp', 'tex/body.webp', 'tex/food.webp', 'icons/icon-192.png', 'art/prodigal.jpg'];
 const LATER = ['art/shepherd.jpg', 'art/apprentice.jpg', 'art/builder.jpg', 'art/conqueror.jpg', 'art/king.jpg', 'gif/vigil-prodigal.gif'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); });

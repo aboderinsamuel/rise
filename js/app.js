@@ -66,7 +66,7 @@
   }
 
   /* ---------- Days ---------- */
-  const P = () => S.profile || {}, started = () => !!P().start, rule = () => P().rule || 'most';
+  const P = () => S.profile || {}, started = () => !!P().start && !S.locked, rule = () => P().rule || 'most';
   const today = () => R.dayKey(new Date(), P().turn), day = k => S.days[k] || { tasks: [], prayed: false, closed: false };
   const list = k => R.tasksOn(S.days, P().habits, k, today()).map((t, i) => t.id ? t : Object.assign({}, t, { id: 'old' + i + k }));
   function write(k, patch) { if (k < P().start) S.saveProfile({ start: k }); S.saveDay(k, Object.assign({ tasks: list(k) }, patch)); }
@@ -370,6 +370,7 @@
     const st = standalone(), set = (title, ...k) => [h('h2', {}, title), h('div.set', {}, k)];
     app.replaceChildren(h('section.board.page', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'),
       S.demo ? btn('Leave the sample', () => { S.leaveSample(); memo = null; sel = today(); go('today'); }, 'wide gold') : !st && !window.claude ? btn('Put Rise on my phone', install, 'wide big gold', 'down') : null,
+      S.account.on && !S.demo ? accountSet() : null,
       set('What repeats', habits.length ? habits.map(x => h('div.line', {}, h('button.chip', { type: 'button', style: 'flex:1', onclick: () => { const t = list(today()).find(y => y.hid === x.id); sel = today(); editor(t || Object.assign({}, x, { hid: x.id, id: x.id + '.' + sel, progress: 0 })); } }, icon('repeat'), x.text + (x.target ? ', ' + num(x.target) + ' ' + x.unit : '')), h('button.x', { type: 'button', 'aria-label': 'Stop repeating ' + x.text, onclick: () => { const was = P().habits; endHabit(x.id, today()); edit(today(), ts => ts.filter(y => y.hid !== x.id || y.progress > 0)); draw(true); toast(x.text + ' stopped.', [['Undo', () => { S.saveProfile({ habits: was }); draw(true); }]]); } }, icon('bin')))) : h('p.soft', {}, 'Nothing yet. Add a task and choose its days.')),
       set('Your prayers', rowList(pray, 'Someone or something', (i, v) => { const a = pray.slice(); v ? a[i] = Object.assign({}, a[i], { text: v }) : a.splice(i, 1); S.saveProfile({ prayers: a }); draw(true); }, v => { S.saveProfile({ prayers: pray.concat({ id: id(), text: v }) }); draw(true); }, (m, i) => chip('Answered', m.answered, e => { const a = pray.slice(); a[i] = Object.assign({}, m, { answered: !m.answered }); S.saveProfile({ prayers: a }); if (!m.answered) { ring(2, true); gild(e.currentTarget, 20); } draw(true); }))),
       set('Your verse', ownT, ownR),
@@ -393,8 +394,49 @@
   }
 
   /* ---------- First visit ---------- */
+  /* ---------- The account ---------- */
+  const WHY = { invalid_credentials: 'That email and password don’t match.', user_already_exists: 'You already have an account. Log in instead.', email_exists: 'You already have an account. Log in instead.', email_not_confirmed: 'Open the link in your email first, then log in.', weak_password: 'Choose a stronger password.', email_address_invalid: 'Check your email address.', validation_failed: 'Check your email address.', same_password: 'That is already your password.', over_request_rate_limit: 'Too many tries. Wait a minute.', over_email_send_rate_limit: 'Too many emails sent. Try again in an hour.', email_address_not_authorized: 'Rise can’t send email to that address yet.', signup_disabled: 'New accounts are closed for now.' };
+  const why = e => !navigator.onLine || /fetch|network/i.test(e.message || '') ? 'No connection. Try again when you’re online.' : WHY[e.code] || 'That didn’t work. Try again.';
+  // A form that says what went wrong, and cannot be sent twice.
+  function ask(label, fields, fn) {
+    const err = h('p.err', { role: 'alert', hidden: true }), go = h('button.btn.wide.big.gold', { type: 'submit' }, label);
+    return h('form.group', { onsubmit: async e => { e.preventDefault(); if (go.disabled) return; err.hidden = true; go.disabled = true; go.textContent = 'One moment'; try { await fn(); } catch (x) { err.textContent = x.say || why(x); err.hidden = false; } go.disabled = false; go.textContent = label; } }, fields, err, go);
+  }
+  const secret = (label, fresh) => { const i = h('input', { type: 'password', id: 'password', name: 'password', placeholder: label, 'aria-label': label, autocomplete: fresh ? 'new-password' : 'current-password', required: true, minLength: fresh ? 8 : null, maxLength: 72 }), eye = chip('Show', null, () => { const on = i.type === 'password'; i.type = on ? 'text' : 'password'; eye.textContent = on ? 'Hide' : 'Show'; }); return { i, row: h('div.bar', {}, i, eye) }; };
+  function accountView(join) {
+    const mail = h('input', { type: 'email', id: 'email', name: 'email', placeholder: 'Email', 'aria-label': 'Email', autocomplete: 'username', inputMode: 'email', required: true, maxLength: 254, value: accountView.mail || '' }), pw = secret(join ? 'Password, 8+ characters' : 'Password', join);
+    const swap = to => { accountView.mail = mail.value; enter(to); };
+    show(h('div.bar', {}, h('button.glass', { type: 'button', 'aria-label': 'Back', onclick: () => enter(null) }, icon('left'))), h('div.space'), h('h1', {}, join ? 'Begin.' : 'Welcome back.'),
+      S.profile && S.profile.start && !S.account.email ? h('p', {}, 'The days on this phone will be kept in your account.') : null,
+      ask(join ? 'Create account' : 'Log in', [mail, pw.row], async () => {
+        const address = mail.value.trim(); if (!await S.account[join ? 'join' : 'enter'](address, pw.i.value)) { accountView.mail = address; enter('login'); toast('Open the link we emailed you, then log in.', [['Got it']], 20000); return; }
+        accountView.mail = ''; mend(); ring(2, true); buzz([15, 50, 30]); stage = started() || !S.account.arrived ? null : 'choose'; go2(stage);
+      }),
+      join ? h('p.soft', {}, 'Your days and prayers are kept online in your account. Other people can’t see them. Whoever runs Rise could.') : S.account.mail ? btn('Forgot password?', async () => { if (!mail.reportValidity || !mail.value.trim()) { mail.focus(); return toast('Type your email first.'); } try { await S.account.forgot(mail.value.trim()); toast('If you have an account, a link is on its way.'); } catch (x) { toast(why(x)); } }, 'wide plain') : null,
+      btn(join ? 'I have an account' : 'Create an account', () => swap(join ? 'login' : 'join'), 'wide plain'));
+  }
+  const go2 = s => { tab = 'today'; sel = today(); stage = s; draw(); rise(); };
+  function newPassword() { const pw = secret('New password, 8+ characters', true); openSheet('Choose a new password', ask('Save it', [pw.row], async () => { await S.account.password(pw.i.value); closeSheet(); toast('Password changed.'); })); }
+  const saved = () => { const n = S.account.waiting; return !n ? 'Everything is saved online.' : navigator.onLine && !S.account.trouble ? 'Saving…' : 'Saved on this phone. It goes online when you’re connected.'; };
+  const gone = () => { closeSheet(); setFocus(null); AI.key = ''; stage = null; tab = 'today'; draw(); };
+  async function logOut() {
+    if (S.account.waiting) await S.account.sync();
+    if (S.account.waiting) return openSheet('Some changes aren’t online yet', h('p', {}, 'If you log out now, they are lost. Connect to the internet first to keep them.'), btn('Stay logged in', closeSheet, 'wide big gold'), btn('Log out and lose them', async () => { await S.account.leave(); gone(); }, 'wide red'));
+    await S.account.leave(); gone();
+  }
+  function accountSet() {
+    return [h('h2', {}, 'Your account'), h('div.set', {}, h('strong', { style: 'overflow-wrap:anywhere' }, S.account.email), h('p.soft', { id: 'saved' }, saved()), h('div.two', {}, btn('Log out', logOut, 'plain'), btn('Password', newPassword, 'plain')),
+      btn('Delete my account', () => openSheet('Delete your account?', h('p', {}, 'Your account and every day, task and prayer in it, on every phone. This cannot be undone.'), btn('Keep it', closeSheet, 'wide big gold'), btn('Delete it', async e => { const b = e.currentTarget; b.disabled = true; try { await S.account.remove(); gone(); toast('Your account is deleted.'); } catch (x) { b.disabled = false; toast(why(x)); } }, 'wide red', 'bin')), 'plain', 'bin'))];
+  }
+  S.account.listen(what => {
+    const line = $('saved'); if (line) line.textContent = saved();
+    if (what === 'in') { mend(); if (!busy) go2(null); } else if (what === 'out') { closeSheet(); stage = null; draw(); toast('Please log in again.'); } else if (what === 'recovery') newPassword();
+    else if (what === 'sync' && !started() && !stage && !busy) draw(true);
+  });
+
   function welcome() {
-    show(h('div.space'), h('h1', { style: 'font-size:clamp(84px,26vw,130px);line-height:.8' }, 'Rise'), h('p', { style: 'font-size:20px' }, 'Pray. Keep your word. Watch the painting come alive.'), btn('Start', () => enter('choose'), 'wide big gold'), btn('Look around first', () => { sample(); go('today'); }, 'wide plain'));
+    if (!S.locked && !S.account.arrived) return show(h('div.space'), h('h1', {}, 'Bringing your days back.'), S.account.trouble ? h('p', {}, 'They couldn’t be reached. Check your connection.') : null, btn('Try again', () => S.account.sync(), 'wide big gold'), btn('Log out', logOut, 'wide plain'));
+    show(h('div.space'), h('h1', { style: 'font-size:clamp(84px,26vw,130px);line-height:.8' }, 'Rise'), h('p', { style: 'font-size:20px' }, 'Pray. Keep your word. Watch the painting come alive.'), S.locked ? [btn('Create account', () => enter('join'), 'wide big gold'), btn('Log in', () => enter('login'), 'wide plain')] : btn('Start', () => enter('choose'), 'wide big gold'), btn('Look around first', () => { sample(); go('today'); }, 'wide plain'));
   }
   function chooseView() {
     const on = new Set(), begin = btn('Pick at least one', () => {
@@ -412,7 +454,7 @@
   function draw(same) {
     if (busy) return; const on = started(), whole = (!on && stage !== 'choose') || (stage && stage !== 'choose'); if (!sel || !on) sel = today();
     root.classList.toggle('full', !!whole); tabs.hidden = !on || !!whole; if (!same) scrollTo(0, 0);
-    if (!on) stage === 'choose' ? chooseView() : welcome(); else if (stage) ({ pray: prayView, verse: verseView, focus: focusView })[stage](); else ({ today: todayView, days: daysView, gallery: galleryView, you: youView })[tab]();
+    if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, verse: verseView, focus: focusView })[stage](); else ({ today: todayView, days: daysView, gallery: galleryView, you: youView })[tab]();
     [...tabs.children].forEach(b => b.dataset.t && (b.dataset.t === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     if (stage === 'pray' && !calm.matches) { vigil.src = 'gif/vigil-' + hung().id + '.gif'; vigil.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => vigil.classList.add('on'))); } else if (!vigil.hidden) { vigil.classList.remove('on'); setTimeout(() => { if (stage !== 'pray') vigil.hidden = true; }, 1600); }
     light();
