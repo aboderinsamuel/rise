@@ -12,7 +12,7 @@ Accounts and online saving use Supabase. Run `supabase/schema.sql` in the projec
 
 Hosted on Vercel. `api/ai.js` asks Meta's model for everyone, `api/notify.js` sends nudges, `api/widget.js` feeds the iPhone widget. Settings on Vercel: `MODEL_API_KEY` (from dev.meta.ai), `VAPID_PUBLIC`, `VAPID_PRIVATE`. After `schema.sql`, run `supabase/reminders.sql` with the site's address in it.
 
-Elo: prayer 20, work up to 60, all of it 10, closing the day 10. 100 is a level. An empty day costs 20. See `worth` and `climb` in `js/rules.js`.
+Elo: a day scores up to 40 (prayer 5, work finished 10, effort 15, balance 5, closing 5), times 1 to 2.5 for good days in a row (prayer, most tasks, 20 points or more), plus 25 every seventh. An empty day costs 15 and 1% of what you have gained, and halves the run. Levels cost 60, then 20 more each, up to 400. See `score` and `climb` in `js/rules.js`.
 
 Run: `python -m http.server 4173`, then open http://localhost:4173. Test: `node --test tests/*.js`. Sample life: add `#demo`.
 

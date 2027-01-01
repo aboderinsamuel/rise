@@ -92,11 +92,27 @@ test('adds up what the days produced', () => {
   const r = R.harvest(days, '2026-01-01', '2026-01-31'); assert.equal(r.prayers, 1); assert.equal(r.good, 1);
   assert.deepEqual(r.amounts.map(a => [a.unit, a.total]), [['pages', 30], ['km', 2.5]]);
 });
-test('Elo: a perfect day is one level, splitting work changes nothing, levels never fall', () => {
-  const R = require('../js/rules.js'), perfect = { prayed: true, closed: true, tasks: [{ progress: 1 }] };
-  assert.equal(R.worth(perfect), 100); assert.equal(R.worth({ tasks: [{ progress: 1 }, { progress: 0 }] }), 30); assert.equal(R.worth({ tasks: Array(50).fill({ progress: 1 }) }), 70); assert.equal(R.worth({ closed: true, tasks: [{ progress: 0 }] }), 0);
-  const days = { '2026-01-01': perfect, '2026-01-02': perfect };
-  let c = R.climb(days, '2026-01-01', '2026-01-02'); assert.deepEqual([c.points, c.level, c.today, c.into, c.next], [1200, 3, 100, 0, 100]);
-  c = R.climb(days, '2026-01-01', '2026-01-05'); assert.deepEqual([c.points, c.level, c.today, c.into], [1160, 3, 0, 0]);   // two empty days, today still open
-  assert.equal(R.climb({}, '2026-01-01', '2026-03-01').points, 1000);
+const at = n => R.addDays('2026-01-01', n), play = (n, f) => { const d = {}; for (let i = 0; i < n; i++) { const x = f(i); if (x) d[at(i)] = x; } return d; };
+const J = (area, target, unit, progress = 1) => ({ area, target, unit, progress, text: 'x' });
+const full = { prayed: true, closed: true, tasks: [J('spirit', 20, 'min'), J('mind', 60, 'min'), J('body', 5, 'km'), J('food', 0, '')] };
+const usual = { prayed: true, closed: true, tasks: [J('mind', 20, 'pages'), J('body', 30, 'min'), J('food', 0, '', 0)] };
+test('Elo: a day is scored on five things and tops out at 40', () => {
+  assert.equal(R.score(full).base, 40); assert.equal(R.score({ closed: true, tasks: [J('mind', 0, '', 0)] }).base, 0);
+  assert(R.score({ prayed: true, closed: true, tasks: [J('mind', 1, 'min')] }).base < 13, 'one tiny task is not a full day');
+  const split = { tasks: Array(20).fill(J('mind', 1, 'min')) }, one = { tasks: [J('mind', 20, 'min')] }; assert.equal(R.score(split).base, R.score(one).base);
+  assert(R.score({ tasks: [J('mind', 9999, 'min')] }).effort < 15, 'one claimed marathon does not fill effort');
+});
+test('Elo: steadiness multiplies, a weak day holds the fire, an empty one halves it', () => {
+  const c = n => R.climb(play(n, () => full), at(0), at(n - 1)); assert.equal(c(1).today, 44); assert.equal(c(7).today, 68 + 25); assert.equal(c(15).today, 100); assert.equal(c(16).times, 2.5);
+  const days = play(10, () => full); days[at(10)] = { prayed: true, tasks: [J('mind', 0, '', 0)] };
+  let x = R.climb(days, at(0), at(10)); assert.equal(x.run, 10); assert.equal(x.today, 10);
+  x = R.climb(days, at(0), at(12)); assert.equal(x.run, 5); assert(x.by[at(11)].gain < -15); assert.equal(x.today, 0);
+  assert.equal(R.climb({}, at(0), at(60)).points, 1000);
+});
+test('Elo: hard, never hopeless, and a level is never lost', () => {
+  const lv = (n, f) => R.climb(play(n, f), at(0), at(n - 1)).level;
+  assert.equal(lv(1, () => full), 1); assert(lv(7, () => usual) >= 3 && lv(7, () => usual) <= 5); assert(lv(30, () => full) <= 15);
+  const tiny = { prayed: true, closed: true, tasks: [J('mind', 1, 'min')] }; assert(lv(90, () => usual) > lv(90, () => tiny) * 2, 'a token task is no shortcut');
+  assert(lv(90, () => usual) > lv(90, i => i % 2 ? usual : null) * 1.5, 'steady beats on and off');
+  const days = play(30, () => usual), top = R.climb(days, at(0), at(29)), later = R.climb(days, at(0), at(60)); assert.equal(later.level, top.level); assert(later.points < top.points); assert.equal(later.into, 0);
 });

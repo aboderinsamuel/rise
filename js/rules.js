@@ -31,19 +31,40 @@
     return { good, rank, recent: run.reduce((a, b) => a + b, 0) };
   }
 
-  /* ---- Elo: a day is worth up to 100, and 100 is a level ---- */
-  const BASE = 1000, LEVEL = 100, SLIP = 20;
-  // Prayer 20, the work 60 however many tasks it is split into, all of it 10 more, closing the day 10.
-  function worth(day) {
-    if (!day) return 0; const sh = share(day), any = day.prayed || sh > 0;
-    return (day.prayed ? 20 : 0) + Math.round(60 * sh) + (sh > 1 - 1e-9 ? 10 : 0) + (day.closed && any ? 10 : 0);
+  /* ---- Elo: what you did, times how steady you have been ---- */
+  const BASE = 1000, MOST = { pray: 5, work: 10, effort: 15, balance: 5, close: 5 }, WEEK_BONUS = 25;
+  // How long a task takes, as far as its words tell. Anything unmeasured counts as a quarter of an hour.
+  function effortOf(t) {
+    const said = t.target ? t.target + ' ' + (t.unit || '') : t.text || '';
+    return Math.min(90, /\d\s*(h\b|hrs?|hours?|m\b|mins?|minutes?|km?\b|miles?|pages?)/i.test(said) || /\b(an|one) hour\b/i.test(said) ? minutes(said) : 15);
   }
-  // An empty day costs a little. Points can fall, a level never does.
+  // One day by itself, up to 40: prayer, work finished, effort (two hours fills it), balance (all four areas), closing.
+  function score(day) {
+    const s = { pray: 0, work: 0, effort: 0, balance: 0, close: 0, base: 0 }; if (!day) return s;
+    const ts = day.tasks || [], did = t => Math.min(1, Math.max(0, t.progress || 0)), sh = share(day);
+    if (day.prayed) s.pray = MOST.pray; if (day.closed && (day.prayed || sh > 0)) s.close = MOST.close;
+    const spent = ts.reduce((n, t) => n + did(t) * effortOf(t), 0);
+    s.work = MOST.work * sh * sh * Math.min(1, spent / 45);   // finishing beats starting, and a tiny list can't fill it
+    s.effort = MOST.effort * Math.min(1, spent / 120);
+    s.balance = MOST.balance * new Set(ts.filter(t => did(t) >= 1).map(t => t.area)).size / 4;
+    s.base = s.pray + s.work + s.effort + s.balance + s.close; return s;
+  }
+  // Fire: each good day in a row (prayer, most tasks, 20 points or more) adds a tenth, up to 2.5 times. A weak day holds it, an empty day halves it.
+  const times = run => 1 + Math.min(15, run) / 10;
+  // Level 1 costs 60, each one after costs 20 more, and it stops growing at 400.
+  const cost = level => Math.min(400, 40 + 20 * level);
+  const steady = day => isGood(day, 'most') && score(day).base >= 20;
   function climb(days, start, today) {
-    let points = BASE, peak = BASE;
-    for (let k = start; k <= today; k = addDays(k, 1)) { const w = worth(days[k]); points = Math.max(BASE, points + (w || k === today ? w : -SLIP)); peak = Math.max(peak, points); }
-    const level = 1 + Math.floor((peak - BASE) / LEVEL), floor = BASE + (level - 1) * LEVEL;
-    return { points, level, today: worth(days[today]), into: Math.max(0, points - floor) / LEVEL, next: floor + LEVEL - points };
+    let points = BASE, peak = BASE, run = 0, longest = 0, best = 0, bestDay = null; const by = {};
+    for (let k = start; k <= today; k = addDays(k, 1)) {
+      const s = score(days[k]), good = steady(days[k]), empty = !s.base; let gain = 0, bonus = 0;
+      if (empty) { if (k < today) { gain = -Math.round(15 + (points - BASE) * .01); run = Math.floor(run / 2); } }
+      else { if (good) { run++; if (run % 7 === 0) bonus = WEEK_BONUS; } gain = Math.round(s.base * times(run)) + bonus; }
+      const was = points; points = Math.max(BASE, points + gain); gain = points - was; peak = Math.max(peak, points); longest = Math.max(longest, run); if (gain > best) { best = gain; bestDay = k; }
+      by[k] = { gain, run, times: times(run), bonus, good };
+    }
+    let level = 1, floor = BASE; while (peak >= floor + cost(level)) { floor += cost(level); level++; }
+    return { points, level, today: (by[today] || { gain: 0 }).gain, into: Math.min(1, Math.max(0, (points - floor) / cost(level))), next: floor + cost(level) - points, run, times: times(run), longest, best, bestDay, by };
   }
 
   // How far off the next painting is, in words and never in numbers.
@@ -172,6 +193,6 @@
     return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
   }
 
-  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, worth, climb, standing, nearness, missed, verseFor, areaOf, minutes, tooMuch, readNote };
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, MOST, standing, nearness, missed, verseFor, areaOf, minutes, tooMuch, readNote };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -131,18 +131,26 @@
   }
   /* ---------- Elo ---------- */
   let last = null;
+  const fire = c => '×' + c.times.toFixed(1), signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
+  const eloBar = (c, right, cls) => { const el = h('button.elo', { type: 'button', class: cls, style: '--p:' + c.into, onclick: eloSheet }); el.fill = (c, right) => { el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), h('span.fire', { class: c.run ? 'lit' : '' }, icon('flame'), fire(c)), h('span.up', {}, right), h('i')); el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo, fire ' + c.times.toFixed(1) + ' times. How it works.'); }; el.fill(c, right); return el; };
+  // Levels are counted this way since January 2027. The first look under new rules is not a promotion.
+  const RULES = 2, levelled = c => { if (S.demo) return false; if (P().level == null || P().eloRules !== RULES) { S.saveProfile({ level: c.level, eloRules: RULES }); return false; } if (c.level <= P().level) return false; S.saveProfile({ level: c.level }); return true; };
   function elo() {
-    const c = climb(), el = parts.elo, w = R.worth(S.days[sel]), was = last; last = { k: sel, w, level: c.level };
-    el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), h('span.up', {}, sel > today() ? '' : (w ? '+' + w : sel < today() && sel >= P().start ? '−20' : '+0') + (sel === today() ? ' today' : '')), h('i'));
-    el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo. How it works.');
+    const c = climb(), d = c.by[sel], w = d ? d.gain : 0, was = last; last = { k: sel, w };
+    parts.elo.fill(c, sel > today() || !d ? '' : signed(w) + (sel === today() ? ' today' : ''));
     if (was && was.k === sel && w > was.w) { const f = h('div.gain', { 'aria-hidden': 'true' }, '+' + (w - was.w)); document.body.append(f); setTimeout(() => f.remove(), 1300); }
-    if (P().level == null) { if (!S.demo) S.saveProfile({ level: c.level }); } else if (c.level > P().level) { S.saveProfile({ level: c.level }); setTimeout(() => cheer(c.level), 350); }
+    if (levelled(c)) setTimeout(() => cheer(c.level), 350);
   }
   // A new level crosses the screen without stopping you.
   function cheer(level) { if (busy) return; document.querySelectorAll('.cheer').forEach(x => x.remove()); const el = h('div.cheer', { role: 'status' }, h('span', {}, 'Level'), h('b', {}, String(level))); document.body.append(el); ring(3, true); buzz([20, 50, 20, 50, 60]); gild(el.lastChild, 36); setTimeout(() => el.remove(), 2300); }
+  const METERS = [['pray', 'Prayer'], ['work', 'Work finished'], ['effort', 'Effort'], ['balance', 'Balance'], ['close', 'Day closed']];
+  const meters = k => { const s = R.score(Object.assign({}, S.days[k], { tasks: list(k) })); return h('div.meters', {}, METERS.map(([m, l]) => h('div', {}, h('span', {}, l), h('i', { style: '--p:' + s[m] / R.MOST[m] }), h('b', {}, num(s[m]) + ' / ' + R.MOST[m])))); };
   function eloSheet() {
-    const c = climb(), row = (n, w) => h('div.line', {}, h('span', {}, w), h('b', {}, n));
-    openSheet('Level ' + c.level, h('p', {}, c.next + ' more Elo to level ' + (c.level + 1) + '. A perfect day is worth 100, and 100 is a level.'), h('div.set', {}, row('+20', 'You prayed'), row('up to +60', 'Your tasks, shared out evenly'), row('+10', 'You did all of them'), row('+10', 'You closed the day'), row('−20', 'A day with nothing in it')), h('p.soft', {}, 'Elo can fall. Your level never does.'), btn('Back to work', closeSheet, 'wide gold'));
+    const c = climb(), k = sel > today() ? today() : sel, d = c.by[k] || { gain: 0, times: 1, bonus: 0 }, lately = Object.keys(c.by).filter(x => x > R.addDays(today(), -14) && c.by[x].good).length, fact = (n, w) => h('div', {}, h('b', {}, n), h('span', {}, w));
+    openSheet('Level ' + c.level, h('p', {}, c.next + ' Elo to level ' + (c.level + 1) + '.'),
+      h('div.set', {}, h('div.bar', {}, h('strong', {}, name(k)), h('strong.glow', {}, signed(d.gain))), meters(k), h('p.soft', {}, 'Times your fire, ×' + d.times.toFixed(1) + (d.bonus ? ', plus 25 for seven good days' : '') + '.')),
+      h('div.facts', {}, fact(String(c.run), c.run === 1 ? 'good day in your fire' : 'good days in your fire'), fact(lately + ' of 14', 'good days lately'), fact('+' + c.best, 'your best day')),
+      h('details.more', {}, h('summary', {}, 'How it works'), h('p', {}, 'Every good day in a row makes the next worth 10% more, up to ×2.5. Every seventh pays 25 extra.'), h('p', {}, 'A good day here is prayer, more than half your tasks, and at least 20 of the 40 points. A weaker day keeps your fire. An empty one halves it and costs you Elo, more the higher you are.'), h('p', {}, 'Two hours of work fills Effort, and finishing your list needs at least 45 minutes in it to pay in full. One finished task in each of the four areas fills Balance.'), h('p', {}, 'Each level costs more than the last. You never lose a level.')), btn('Back to work', closeSheet, 'wide gold'));
   }
   // What is left shows on the app's icon.
   function badge() { if (!navigator.setAppBadge || S.demo) return; const d = started() && full(today()), n = !d || d.closed ? 0 : d.tasks.filter(t => !(t.progress >= 1)).length + (d.prayed ? 0 : 1); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
@@ -156,7 +164,7 @@
   }
   let parts = null;
   function todayView() {
-    const T = parts = { bar: h('div'), title: h('h1'), elo: h('button.elo', { type: 'button', onclick: eloSheet }), week: h('div.week'), cta: h('div'), cards: h('div.cards'), add: null, end: h('div') }; cards = new Map();
+    const T = parts = { bar: h('div'), title: h('h1'), elo: eloBar(climb(), ''), week: h('div.week'), cta: h('div'), cards: h('div.cards'), add: null, end: h('div') }; cards = new Map();
     const box = h('input', { type: 'text', id: 'quick', placeholder: 'Add a task, like Run 5 km', maxLength: 90, autocomplete: 'off', enterKeyHint: 'done', 'aria-label': 'Add a task' });
     T.add = h('form.quick', { onsubmit: e => { e.preventDefault(); if (!quick(box.value)) return box.focus(); box.value = ''; } }, box, h('button.x', { type: 'submit', 'aria-label': 'Add it' }, icon('plus')));
     app.replaceChildren(h('header.hero', {}, T.bar, h('div.foot', {}, T.title, T.elo)), h('section.board', {}, T.week, T.cta, T.cards, T.add, T.end)); fill(true);
@@ -317,11 +325,11 @@
   async function closeDay() { write(sel, { closed: true, closedAt: Date.now() }); buzz([20, 60, 20]); if (place().rank > seen()) { stage = null; draw(); await sleep(1500); return rise(); } enter('done'); }
   // The day's reward, then straight to tomorrow.
   function doneView() {
-    const c = climb(), w = R.worth(S.days[sel]), n = h('div.clock', {}, '+0'), bar = h('div.elo.wide', { style: '--p:0' }, h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), h('span.up', {}, c.next + ' to go'), h('i')), now = sel === today();
-    show(h('div.space'), h('h1', {}, good(sel) ? 'A good day.' : w ? 'It counts.' : 'Tomorrow is new.'), n, bar, h('p', {}, good(sel) ? 'Another tile of your painting is yours.' : 'You told the truth about it. That is how you rise.'),
+    const c = climb(), d = c.by[sel] || { gain: 0, times: 1 }, w = Math.max(0, d.gain), n = h('div.clock', {}, '+0'), bar = eloBar(Object.assign({}, c, { into: 0 }), c.next + ' to go'), now = sel === today();
+    show(h('div.space'), h('h1', {}, good(sel) ? 'A good day.' : w ? 'It counts.' : 'Tomorrow is new.'), n, bar, meters(sel), h('p', {}, d.bonus ? 'Seven good days. That’s 25 extra.' : now && d.good && c.run < 15 ? 'Your fire is ×' + d.times.toFixed(1) + '. Another good day makes it ×' + (1 + (c.run + 1) / 10).toFixed(1) + '.' : good(sel) ? 'Another tile of your painting is yours.' : 'You told the truth about it. That is how you rise.'),
       now ? btn('Plan tomorrow', () => visit(R.addDays(today(), 1)), 'wide big gold', 'right') : btn('Back to today', () => visit(today()), 'wide big gold'), btn(now ? 'Rest' : 'See my month', () => now ? visit(today()) : go('days'), 'wide plain'));
     const at = Date.now(), run = () => { if (!n.isConnected) return; const p = calm.matches ? 1 : Math.min(1, (Date.now() - at) / 900); n.textContent = '+' + Math.round(w * p); if (p < 1) requestAnimationFrame(run); else if (w) gild(n, 20); }; setTimeout(() => { bar.style.setProperty('--p', c.into); run(); }, 250); ring(2, true);
-    if (P().level != null && c.level > P().level) { S.saveProfile({ level: c.level }); setTimeout(() => cheer(c.level), 1300); }
+    if (levelled(c)) setTimeout(() => cheer(c.level), 1300);
   }
 
   /* ---------- Focus timer: it survives closing the app ---------- */
@@ -405,9 +413,9 @@
     const mem = p.memory || [], pray = p.prayers || [], habits = (p.habits || []).filter(x => !x.until || x.until >= today()), own = p.ownVerse || {};
     const ownT = h('textarea', { id: 'own-verse', rows: 2, maxLength: 500, placeholder: 'Leave empty to be given a new one each week', 'aria-label': 'Your verse', value: own.text || '' }), ownR = h('input', { type: 'text', id: 'own-ref', maxLength: 60, placeholder: 'Where it is from', 'aria-label': 'Where it is from', value: own.ref || '' }), keepV = () => { S.saveProfile({ ownVerse: ownT.value.trim() ? { text: ownT.value.trim(), ref: ownR.value.trim() } : null }); toast('Saved.'); }; ownT.onchange = ownR.onchange = keepV;
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f) return; const text = await f.text(); openSheet('Restore this backup?', h('p', {}, 'It replaces everything here now.'), btn('Restore it', () => { try { S.restore(text); closeSheet(); go('today'); toast('Everything is back.'); } catch (x) { closeSheet(); toast('That is not a Rise backup.'); } }, 'wide big gold'), btn('Keep what I have', closeSheet, 'wide plain')); } });
-    const st = standalone(), set = (title, ...k) => h('details.set', { open: openSets.has(title), ontoggle: e => { e.target.open ? openSets.add(title) : openSets.delete(title); } }, h('summary', {}, title), k);
-    app.replaceChildren(h('section.board.page', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'), h('button.elo.wide', { type: 'button', style: '--p:' + lv.into, onclick: eloSheet }, h('b', {}, 'Level ' + lv.level), h('span', {}, lv.points.toLocaleString('en-GB') + ' Elo'), h('span.up', {}, lv.next + ' to go'), h('i')),
-      S.demo ? btn('Leave the sample', () => { S.leaveSample(); memo = null; sel = today(); go('today'); }, 'wide gold') : !st && !window.claude ? btn('Put Rise on my phone', install, 'wide big gold', 'down') : null,
+    const set = (title, ...k) => h('details.set', { open: openSets.has(title), ontoggle: e => { e.target.open ? openSets.add(title) : openSets.delete(title); } }, h('summary', {}, title), k);
+    app.replaceChildren(h('section.board.page', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'), eloBar(lv, lv.next + ' to go'),
+      S.demo ? btn('Leave the sample', () => { S.leaveSample(); memo = null; sel = today(); go('today'); }, 'wide gold') : offerInstall() ? h('div.bar', {}, btn('Put Rise on my phone', install, 'big gold', 'down', { style: 'flex:1' }), h('button.x', { type: 'button', 'aria-label': 'I already have it', onclick: () => { have('no'); draw(true); } }, icon('x'))) : null,
       S.account.on && !S.demo ? accountSet() : null,
       S.demo ? null : set('Nudges', nudgeSet()), S.account.signed ? set('Home screen widget', h('p.soft', {}, 'Your level and today’s tasks, without opening the app.'), btn('Set it up', widgetSheet, 'gold')) : null,
       set('What repeats', habits.length ? habits.map(x => h('div.line', {}, h('button.chip', { type: 'button', style: 'flex:1', onclick: () => { const t = list(today()).find(y => y.hid === x.id); sel = today(); editor(t || Object.assign({}, x, { hid: x.id, id: x.id + '.' + sel, progress: 0 })); } }, icon('repeat'), x.text + (x.target ? ', ' + num(x.target) + ' ' + x.unit : '')), h('button.x', { type: 'button', 'aria-label': 'Stop repeating ' + x.text, onclick: () => { const was = P().habits; endHabit(x.id, today()); edit(today(), ts => ts.filter(y => y.hid !== x.id || y.progress > 0)); draw(true); toast(x.text + ' stopped.', [['Undo', () => { S.saveProfile({ habits: was }); draw(true); }]]); } }, icon('bin')))) : h('p.soft', {}, 'Nothing yet. Add a task and choose its days.')),
@@ -421,9 +429,18 @@
   function calendar(t) {
     const [hh, mm] = t.split(':'), d = today().replace(/-/g, ''); return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rise//EN', 'BEGIN:VEVENT', 'UID:rise-prayer', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART:' + d + 'T' + hh + mm + '00', 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:Pray\\, then open Rise', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Pray', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
   }
-  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; });
-  addEventListener('appinstalled', () => { installer = null; toast('Rise is on your phone.'); });
+  const standalone = () => ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(m => matchMedia('(display-mode: ' + m + ')').matches) || navigator.standalone === true;
+  // Offer to install only where it is possible and not already done.
+  const OWN = 'rise.app', own = () => { try { return localStorage.getItem(OWN); } catch (e) { return null; } }, have = (how = 'in') => { try { localStorage.setItem(OWN, how); } catch (e) {} installer = null; }, owned = () => !!own();
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const offerInstall = () => !window.claude && !standalone() && !owned() && !!(installer || apple);
+  if (new URLSearchParams(location.search).has('app') || standalone()) have();   // opened from its icon
+  if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(a => { if (a.length) { have(); if (tab === 'you' && !stage) refresh(); } }).catch(() => {});
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e;
+    // The browser only offers this when Rise is not installed, so it must have been removed since.
+    try { if (own() === 'in' && !standalone()) localStorage.removeItem(OWN); } catch (x) {}
+    if (tab === 'you' && !stage && !typing()) refresh(); });
+  addEventListener('appinstalled', () => { have(); toast('Rise is on your phone.'); if (tab === 'you' && !stage) refresh(); });
   async function install() {
     if (installer) { installer.prompt(); await installer.userChoice.catch(() => {}); installer = null; return; }
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -496,13 +513,16 @@
   }
   S.account.listen(what => {
     const line = $('saved'); if (line) line.textContent = saved();
-    if (what === 'in') { mend(); if (!busy) go2(null); } else if (what === 'out') { closeSheet(); stage = null; draw(); toast('Please log in again.'); } else if (what === 'recovery') newPassword();
-    else if (what === 'sync' && hop()) return; else if (what === 'sync' && !started() && !stage && !busy) draw(true);
+    if (what === 'in') { mend(); if (!busy) go2(null); } else if (what === 'left') { if (!busy) { closeSheet(); stage = null; draw(); } } else if (what === 'out') { closeSheet(); stage = null; draw(); toast('Please log in again.'); } else if (what === 'recovery') newPassword();
+    else if (what === 'sync' && hop()) return; else if (what === 'sync' && !busy && !stage && (!started() || app.querySelector('.waiting'))) draw(true);
   });
 
   function welcome() {
     if (old && S.locked) return show(h('div.space'), h('h1', {}, 'Rise has moved.'), h('p', {}, 'The days on this phone aren’t in an account yet. Create one or log in, and they’ll come with you.'), btn('Create account', () => enter('join'), 'wide big gold'), btn('Log in', () => enter('login'), 'wide plain'), btn('Leave them and go', () => location.replace(HOME), 'wide sm plain'));
-    if (!S.locked && !S.account.arrived) return show(h('div.space'), h('h1', {}, 'Bringing your days back.'), S.account.trouble ? h('p', {}, 'They couldn’t be reached. Check your connection.') : null, btn('Try again', () => S.account.sync(), 'wide big gold'), btn('Log out', logOut, 'wide plain'));
+    // Only offers something to press when there is something to fix.
+    if (!S.locked && !S.account.arrived) return S.account.trouble
+      ? show(h('div.space.waiting'), h('h1', {}, 'Your days are safe.'), h('p', {}, 'Rise can’t reach them right now. Check your connection.'), btn('Try again', e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking…'; S.account.sync(); }, 'wide big gold'), btn('Use another account', logOut, 'wide sm plain'))
+      : show(h('div.space.waiting'), h('h1', {}, 'Bringing your days back.'), h('div.load', { role: 'progressbar', 'aria-label': 'Loading' }, h('i')));
     show(h('div.space'), h('h1', { style: 'font-size:clamp(84px,26vw,130px);line-height:.8' }, 'Rise'), h('p', { style: 'font-size:20px' }, 'Pray. Keep your word. Watch the painting come alive.'), S.locked ? [btn('Create account', () => enter('join'), 'wide big gold'), btn('Log in', () => enter('login'), 'wide plain')] : btn('Start', () => enter('choose'), 'wide big gold'), btn('Look around first', () => { sample(); go('today'); }, 'wide plain'));
   }
   function chooseView() {
@@ -512,14 +532,14 @@
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }, 'wide big gold'); begin.disabled = true;
     const it = D.AREAS.flatMap(a => D.IDEAS[a].slice(0, 3)).map(s => { const a = D.AREAS.find(x => D.IDEAS[x].includes(s)), c = h('button.card', { type: 'button', class: 'a-' + a, 'aria-pressed': 'false', style: '--p:0', onclick: () => { on.has(s) ? on.delete(s) : on.add(s); const y = on.has(s); c.classList.toggle('done', y); c.setAttribute('aria-pressed', String(y)); if (y) { ring(Math.min(on.size - 1, 7)); buzz(12); } begin.disabled = !on.size; begin.textContent = on.size ? 'Begin' : 'Pick at least one'; } }, h('div.level'), h('div.art.ghost'), h('div.art.color'), h('div.open', {}, h('strong', {}, s)), h('div.ctl', {}, h('span.tick', { style: 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center' }, icon('check')))); return c; });
-    app.replaceChildren(h('section.board.page', { style: 'padding-bottom:130px' }, h('h1', {}, 'What will you keep every day?'), h('p.soft', {}, 'Tap a few. You can change, add or remove anything later.'), h('div.pick', {}, it), btn('I’ll write my own', () => { S.saveProfile({ v: 2, createdAt: Date.now(), start: R.dayKey(new Date()), seen: 0, habits: [], goals: {}, memory: [], prayers: [], remember: true }); stage = null; go('today'); editor(); }, 'wide plain', 'pen'), h('div', { style: 'position:fixed;z-index:5;left:16px;right:16px;bottom:calc(var(--sb) + 18px);max-width:520px;margin:auto' }, begin)));
+    app.replaceChildren(h('section.board.page', { style: 'padding-bottom:130px' }, h('h1', {}, 'What will you keep every day?'), h('p.soft', {}, 'Tap a few. You can change, add or remove anything later.'), h('div.pick', {}, it), btn('I’ll write my own', () => { S.saveProfile({ v: 2, createdAt: Date.now(), start: R.dayKey(new Date()), seen: 0, habits: [], goals: {}, memory: [], prayers: [], remember: true }); stage = null; go('today'); editor(); }, 'wide plain', 'pen'), S.account.signed ? btn('Use another account', logOut, 'wide sm plain') : null, h('div', { style: 'position:fixed;z-index:5;left:16px;right:16px;bottom:calc(var(--sb) + 18px);max-width:520px;margin:auto' }, begin)));
   }
 
   /* ---------- Drawing ---------- */
   function go(t) { tab = t; stage = null; if (t === 'today' && !S.demo) sel = today(); draw(); }
   function refresh() { if (busy) return; if (tab === 'today' && !stage && parts && parts.title.isConnected) fill(); else draw(true); }
   function draw(same) {
-    if (busy) return; const on = started(), whole = (!on && stage !== 'choose') || (stage && stage !== 'choose'); if (!sel || !on) sel = today();
+    if (busy) return; if (!started() && !stage && S.account.signed && S.account.arrived) stage = 'choose'; const on = started(), whole = (!on && stage !== 'choose') || (stage && stage !== 'choose'); if (!sel || !on) sel = today();
     root.classList.toggle('full', !!whole); tabs.hidden = !on || !!whole; if (!same) scrollTo(0, 0);
     if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && stage === 'forgot' ? forgotView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, verse: verseView, focus: focusView, done: doneView })[stage](); else ({ today: todayView, days: daysView, gallery: galleryView, you: youView })[tab]();
     [...tabs.children].forEach(b => b.dataset.t && (b.dataset.t === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
@@ -540,7 +560,10 @@
   function mend() { if (!started()) return; const p = {}; if (P().start > today()) p.start = today(); if (!P().habits) p.habits = []; if (!P().prayers) p.prayers = []; if (Object.keys(p).length) S.saveProfile(p); }
 
   const typing = () => { const a = document.activeElement; return sheet.open || (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)); };
-  S.listen(() => { mend(); if (!busy && !typing() && !stage) { draw(true); rise(); } });
+  // News from another phone waits while you type, then shows itself.
+  let stale = false; const catchUp = () => { if (!stale || busy || typing() || stage) return; stale = false; draw(true); rise(); };
+  S.listen(() => { mend(); if (stage === 'choose' && started()) stage = null; if (app.querySelector('.waiting') && !busy && !stage) draw(true); stale = true; catchUp(); });
+  sheet.addEventListener('close', () => setTimeout(catchUp, 0)); addEventListener('focusout', () => setTimeout(catchUp, 0));
   if (S.demo) sample(); else mend(); let was = today(); sel = was;
   const wake = () => { const t = today(); if (t !== was && !busy && !typing() && !stage) { was = t; go('today'); rise(); } };
   setInterval(wake, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); if (stage === 'focus') awake(true); } });

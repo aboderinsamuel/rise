@@ -23,6 +23,6 @@ test('nudges go only to real push services, and dead phones are forgotten', asyn
 });
 test('the widget shows today in the person’s own time', async () => {
   reply = { widget_rows: { body: { profile: { start: '2026-01-01', turn: 3, habits: [] }, days: { '2026-01-01': { prayed: true, tasks: [{ text: 'Read', area: 'mind', progress: 1 }] } } } } };
-  const r = await call(widget, { method: 'GET', headers: { authorization: 'Bearer ' + T, 'x-now': '2026-01-02T01:30' } }); assert.deepEqual([r.body.today, r.body.points, r.body.done, r.body.tasks.length], [90, 1090, 1, 1]);
+  const r = await call(widget, { method: 'GET', headers: { authorization: 'Bearer ' + T, 'x-now': '2026-01-02T01:30' } }); assert.deepEqual([r.body.today > 0, r.body.points, r.body.done, r.body.tasks.length], [true, 1000 + r.body.today, 1, 1]);
   assert.equal((await call(widget, { method: 'GET', headers: { 'x-now': '2026-01-02T01:30' } })).code, 400);
 });

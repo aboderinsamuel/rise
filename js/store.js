@@ -109,7 +109,12 @@
   };
   if (window.addEventListener) {
     addEventListener('online', () => soon(100));
-    addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { state = Object.assign(blank(), JSON.parse(e.newValue)); if (!demo) onRemote(); } catch (x) {} } });
+    addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try {
+      const was = state; state = Object.assign(blank(), JSON.parse(e.newValue)); if (demo) return;
+      // Logged in or out in another tab: this one follows.
+      if (cloud && (was.signed !== state.signed || was.owner !== state.owner)) { onAccount(state.signed ? 'in' : 'left'); if (state.signed) soon(50); }
+      onRemote();
+    } catch (x) {} } });
     document.addEventListener('visibilitychange', () => document.hidden ? waiting() && sync() : soon(100));
     setInterval(() => { if (!document.hidden) sync(); }, 60000);
   }
@@ -118,7 +123,9 @@
     if (cloud) {
       cloud.auth.onAuthStateChange((event, session) => setTimeout(() => {
         if (own) return;
-        if (session) { const fresh = !state.signed || state.owner !== session.user.id; if (fresh) adopt(session.user); soon(50); if (fresh) onAccount('in'); if (event === 'PASSWORD_RECOVERY' || recovering) { recovering = false; onAccount('recovery'); } }
+        if (session) { const fresh = !state.signed || state.owner !== session.user.id; if (fresh) adopt(session.user); soon(50); if (fresh) onAccount('in'); 
+          if (recovering) { recovering = false;   // only the tab that opened the link, not every open one
+            onAccount('recovery'); } }
         // With no connection the saved login is still there, so stay signed in.
         else if (state.signed && !localStorage.getItem('rise.auth')) { state.signed = false; keep(); onAccount('out'); }
       }, 0));
