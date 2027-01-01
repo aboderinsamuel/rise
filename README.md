@@ -10,7 +10,7 @@ An installable web app with no build step. Put this folder on any HTTPS host and
 
 Accounts and online saving use Supabase. Run `supabase/schema.sql` in the project's SQL editor, then put the project URL and publishable key in `js/config.js`. Never the secret key. With those empty, Rise keeps everything on the device and has no login. Changes save on the phone first and sync when there is a connection; if two phones change the same day, the newest change wins.
 
-Hosted on Vercel. `api/ai.js` asks Meta's model for everyone, `api/notify.js` sends nudges, `api/widget.js` feeds the iPhone widget. Settings on Vercel: `MODEL_API_KEY` (from dev.meta.ai), `VAPID_PUBLIC`, `VAPID_PRIVATE`. After `schema.sql`, run `supabase/reminders.sql` with the site's address in it.
+Hosted on Vercel. `api/ai.js` asks Meta's model for everyone. `js/life.js` writes out a person's whole record so questions are answered from all of it. Settings on Vercel: `MODEL_API_KEY` (from dev.meta.ai), and optionally `ASK_MODEL` and `ASK_EFFORT` for a stronger model. Nudges and the iPhone widget are no longer in the app; their server parts (`api/notify.js`, `api/widget.js`, `supabase/reminders.sql`) are idle.
 
 Elo: a day scores up to 40 (prayer 5, work finished 10, effort 15, balance 5, closing 5), times 1 to 2.5 for good days in a row (prayer, most tasks, 20 points or more), plus 25 every seventh. An empty day costs 15 and 1% of what you have gained, and halves the run. Levels cost 60, then 20 more each, up to 400. Ranks take a level and good days (see `RANKS` in `js/data.js`), plus 10 good days in the last 14. See `score` and `climb` in `js/rules.js`.
 

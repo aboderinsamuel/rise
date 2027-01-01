@@ -20,12 +20,12 @@
     catch (e) { if (e && e.code === 'not_granted') sample = null; return null; }
     finally { clearTimeout(t); }
   }
-  const about = () => { const p = RiseStore.profile || {}; return { goals: p.goals || {}, memory: p.remember === false ? [] : p.memory || [] }; };
+  const about = () => { const p = RiseStore.profile || {}; return { memory: p.remember === false ? [] : p.memory || [] }; };
   const recent = key => { const out = []; for (let i = 1; i <= 7; i++) { const d = RiseStore.days[R.addDays(key, -i)]; if (d && d.tasks) out.push(d.tasks.map(t => ({ task: t.text, amount: t.target ? t.target + ' ' + t.unit : undefined, done: t.progress || 0 }))); } return out; };
   const clean = (s, n) => typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, n) : '';
 
   function builtIn(key, turn, have) {
-    const g = about().goals, order = D.AREAS.slice().sort((a, b) => !!g[b] - !!g[a]);
+    const order = D.AREAS;
     const day = Math.abs(R.between('2025-01-01', key));
     return order.map((area, i) => ({ area, text: D.IDEAS[area][(day + turn + i) % D.IDEAS[area].length] })).filter(t => !have.includes(t.text));
   }
@@ -35,11 +35,20 @@
     builtIn,
 
     async suggest(key, have) {
-      const r = await ask('suggest', 'Suggest four small, concrete tasks for one day, drawn from the goals and what you remember. Each fits in an hour or less, starts with a verb, is under 9 words, uses a number and unit where it helps (Read 20 pages), and can be plainly finished or not. Use different areas. Do not repeat tasks already picked. If recent days went badly, go smaller. Reply only with JSON: [{"text":"...","area":"spirit|mind|body|food"}]',
+      const r = await ask('suggest', 'Suggest four small, concrete tasks for one day, drawn from what you remember and their recent days. Each fits in an hour or less, starts with a verb, is under 9 words, uses a number and unit where it helps (Read 20 pages), and can be plainly finished or not. Use different areas. Do not repeat tasks already picked. If recent days went badly, go smaller. Reply only with JSON: [{"text":"...","area":"spirit|mind|body|food"}]',
         Object.assign(about(), { recentDays: recent(key), alreadyPicked: have }));
       const got = r && (r.tasks || r); if (!Array.isArray(got)) return null;
       const out = got.map(t => ({ text: clean(t && t.text, 90), area: D.AREAS.includes(t && t.area) ? t.area : 'mind' })).filter(t => t.text).slice(0, 4);
       return out.length ? out : null;
+    },
+
+    // A real question, answered from everything Rise knows.
+    async ask(chat, today) {
+      trouble = ''; const now = new Date(), life = RiseLife(RiseStore.profile, RiseStore.days, today, now.toTimeString().slice(0, 5));
+      const r = await ask('ask', 'You have this person’s whole Rise record in "life" and the conversation in "chat" ("me" is the person). Answer their last message directly and honestly from the record: name real tasks, days and patterns, never invent, never flatter. Plain text, short paragraphs, usually 50 to 130 words. Reply only with JSON: {"reply":"...","tasks":["up to three tasks to add, only if useful"],"remember":"a lasting fact they just told you, or empty"}',
+        { life, chat: chat.slice(-16).map(m => ({ me: !!m.me, text: m.text })) }, 58000);
+      const text = r && typeof r.reply === 'string' ? r.reply.replace(/\*\*|^#+ /gm, '').trim().slice(0, 4000) : ''; if (!text) return null;
+      return { text, tasks: (Array.isArray(r.tasks) ? r.tasks : []).map(t => clean(t, 90)).filter(Boolean).slice(0, 3), remember: (RiseStore.profile || {}).remember === false ? '' : clean(r.remember, 160) };
     },
 
     async read(note, tasks) {
