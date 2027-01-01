@@ -57,6 +57,8 @@ create index if not exists push_user on private.push (user_id);
 create table if not exists private.widget (user_id uuid primary key references auth.users (id) on delete cascade, token uuid not null unique default gen_random_uuid());
 create table if not exists private.ticket (id uuid primary key default gen_random_uuid(), at timestamptz not null default now(), used boolean not null default false);
 create table if not exists private.setting (name text primary key, value text not null);
+alter table private.ai_use enable row level security; alter table private.push enable row level security; alter table private.widget enable row level security;
+alter table private.ticket enable row level security; alter table private.setting enable row level security;
 
 -- Counts one question to the AI. False once the person, or everyone together, has had enough for a day.
 create or replace function public.use_ai() returns boolean language plpgsql security definer set search_path = '' as $$

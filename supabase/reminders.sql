@@ -2,7 +2,7 @@
 -- Change the address if the site moves.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
-insert into private.setting values ('notify_url', 'SITE/api/notify') on conflict (name) do update set value = excluded.value;
+insert into private.setting values ('notify_url', 'https://rise-lovat.vercel.app/api/notify') on conflict (name) do update set value = excluded.value;
 create or replace function private.tick() returns void language plpgsql security definer set search_path = '' as $$
 declare t uuid;
 begin
