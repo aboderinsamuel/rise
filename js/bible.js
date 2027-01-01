@@ -80,7 +80,7 @@
   // Brings every book onto the phone, quietly, so it all works with no connection.
   let warmed = false;
   async function warm() {
-    if (warmed || !root.caches || !root.navigator || !navigator.serviceWorker || !navigator.serviceWorker.controller) return; warmed = true;
+    if (warmed || !root.caches || !root.navigator || !navigator.serviceWorker) return; warmed = true;
     try { const c = await caches.open('kjv-1'); for (let b = 1; b <= 66; b++) if (!await c.match('kjv/' + b + '.json')) { const r = await fetch('kjv/' + b + '.json'); if (r.ok) await c.put('kjv/' + b + '.json', r); } } catch (e) { warmed = false; }
   }
   const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, bare, piece, from(fn) { open = fn; books.clear(); } };
