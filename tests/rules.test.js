@@ -42,20 +42,9 @@ test('the day turns at 3 am, across months and clock changes', () => {
   for (let k = '2026-01-01', i = 0; i < 400; i++) { const n = R.addDays(k, 1); assert.equal(R.between(k, n), 1); k = n; }
 });
 test('verse fades over seven nights then changes', () => {
-  const at = (n, own, saved) => R.verseFor('2026-01-01', R.addDays('2026-01-01', n), own, saved), gaps = v => v.words.filter(w => w.hidden).length, own = { ref: 'A 1:1', text: 'one two three four five six seven eight nine ten eleven twelve' };
-  assert.equal(new Set([...Array(31).keys()].map(n => at(n).ref)).size, 31); assert(gaps(at(0)) >= 3 && gaps(at(0)) <= 7);
-  assert(gaps(at(6, own)) > gaps(at(0, own))); assert.equal(at(3, own).ref, 'A 1:1');
-  const two = [['B 1:1', 'some words here now'], ['C 1:1', 'other words here now']]; assert.deepEqual([0, 1, 2].map(n => at(n, null, two).ref), ['B 1:1', 'C 1:1', 'B 1:1']);
-});
-test('reads a note in plain words', () => {
-  const t = [{ text: 'Run 5 km' }, { text: 'Read 20 pages' }, { text: 'Cook one meal at home' }];
-  const r = s => Object.fromEntries(R.readNote(s, t).map(u => [u.i, u.progress]));
-  assert.deepEqual(r('ran 3 of 5 km, skipped the reading'), { 0: .6, 1: 0 });
-  assert.deepEqual(r('Read 10 pages and cooked dinner'), { 1: .5, 2: 1 });
-  assert.deepEqual(r('ran 2.5 km'), { 0: .5 });
-  assert.deepEqual(r('did everything'), { 0: 1, 1: 1, 2: 1 });
-  assert.deepEqual(r('it was raining'), {});
-  assert.deepEqual(r("I didn't run but I read"), { 0: 0, 1: 1 });
+  const at = (n, saved) => R.verseFor('2026-01-01', R.addDays('2026-01-01', n), saved);
+  assert.equal(new Set([...Array(31).keys()].map(n => at(n).ref)).size, 31); assert(at(0).text);
+  const two = [{ ref: 'B 1:1', text: 'some words' }, { ref: 'C 1:1', text: 'other words' }]; assert.deepEqual([0, 1, 2].map(n => at(n, two).ref), ['B 1:1', 'C 1:1', 'B 1:1']);
 });
 test('warns about too much', () => {
   assert(R.tooMuch([{ text: 'Study', target: 480, unit: 'min' }], {}, '2026-01-10'));

@@ -46,16 +46,14 @@ test('the sample day never touches the real ones', () => {
   a.S.openSample({ start: 'x' }, {}); a.S.saveDay('2026-02-02', { prayed: true }); a.S.reset(); a.S.leaveSample();
   assert.equal(a.local['rise.v1'], before); assert.equal(a.S.profile.start, '2026-01-01');
 });
-test('the AI answer is checked, and memory off sends and keeps nothing', async () => {
-  const a = device({ uid: 'u1' }, {}, { updates: [{ index: 0, progress: 7 }, { index: 9, progress: 1 }], reply: 'Good.', remember: 'Runs early.' }); await a.AI.ready;
-  a.S.saveProfile({ start: '2026-01-01', goals: {}, memory: ['secret line'], remember: true }); const t = [{ text: 'Run' }];
-  let r = plain(await a.AI.read('ran', t)); assert.deepEqual(r.updates, [{ i: 0, progress: 1 }]); assert.equal(r.remember, 'Runs early.'); assert(a.asked[0].includes('secret line'));
-  a.S.saveProfile({ remember: false }); r = await a.AI.read('ran', t); assert.equal(r.remember, ''); assert(!a.asked[1].includes('secret line'));
+test('the AI answer is checked, and memory off sends nothing', async () => {
+  const a = device({ uid: 'u1' }, {}, { did: 'ran', percent: 700, reply: 'Good.' }); await a.AI.ready; assert.deepEqual(plain(await a.AI.grade('ran', { text: 'Run' })), { progress: 1, reply: 'Good.' });
+  const b = device({ uid: 'u1' }, {}, [{ text: 'Walk', area: 'nowhere' }]); await b.AI.ready; b.S.saveProfile({ start: '2026-01-01', memory: ['secret line'], remember: true });
+  assert.deepEqual(plain(await b.AI.suggest('2026-01-02', [])), [{ text: 'Walk', area: 'mind' }]); assert(b.asked[0].includes('secret line')); b.S.saveProfile({ remember: false }); await b.AI.suggest('2026-01-02', []); assert(!b.asked[1].includes('secret line'));
 });
-test('a bad or missing AI answer falls back to the plain rules', async () => {
+test('a bad or missing AI answer is not guessed at', async () => {
   const a = device({ uid: 'u1' }, {}, 'nonsense'); await a.AI.ready; a.S.saveProfile({ goals: {} });
-  assert.deepEqual(plain((await a.AI.read('ran 1 of 2 km', [{ text: 'Run 2 km' }])).updates), [{ i: 0, progress: .5 }]);
-  assert.equal(await a.AI.suggest('2026-01-02', []), null);
+  assert.equal(await a.AI.grade('hm', { text: 'Run 2 km' }), null); assert.equal(await a.AI.suggest('2026-01-02', []), null);
 });
 test('a backup restores everything and refuses other files', () => {
   const a = device({ uid: 'u1' }); a.S.saveProfile({ start: '2026-01-01', habits: [] }); a.S.saveDay('2026-01-01', { prayed: true }); const file = a.S.backup();

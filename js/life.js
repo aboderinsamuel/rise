@@ -33,10 +33,9 @@
       const top = Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, 40);
       if (top.length) { head('Every task they have taken on'); top.forEach(([text, x]) => say('- ' + one(text, 120) + ' (' + AREA[x.area] + '): planned ' + x.n + (x.n === 1 ? ' day' : ' days') + ', finished ' + x.full + ', average ' + pc(x.sum, x.n) + (x.got ? ', ' + num(x.got) + ' ' + (x.unit || 'times') + ' in all' : '') + (x.last ? ', last touched ' + x.last : ', never done'))); }
     }
-    const habits = (p.habits || []).filter(h => !h.until || h.until >= today), own = p.ownVerse || {};
+    const habits = (p.habits || []).filter(h => !h.until || h.until >= today);
     head('What repeats'); say(habits.length ? habits.map(h => '- ' + one(h.text, 120) + amount(h) + ': ' + (h.days.length === 7 ? 'every day' : h.days.map(d => WD[d]).join(', '))).join('\n') : 'Nothing.');
     head('Their prayers'); say((p.prayers || []).map(x => '- ' + one(x.text, 200) + (x.answered ? ' (answered)' : '')).join('\n') || 'None written down.');
-    if (own.text) { head('The verse they chose'); say(one(own.text, 500) + ' ' + one(own.ref, 60)); }
     const both = B.all(days), vs = both.filter(v => !v.p), ps = both.filter(v => v.p), kn = B.known(days), qd = Object.keys(days).filter(k => days[k].quiz).sort();
     if (vs.length) { head('Their memory verses (King James)'); vs.slice(-80).forEach(v => say('- ' + v.ref + ' (' + B.level(kn[v.id]).toLowerCase() + ', saved ' + v.day + '): ' + one(v.text, 400))); }
     if (ps.length) { head('Bible passages they keep, not to memorise'); ps.slice(-60).forEach(v => say('- ' + v.ref + ' (saved ' + v.day + '): ' + one(v.text, 300))); }

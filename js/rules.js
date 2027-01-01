@@ -101,14 +101,10 @@
 
   const missed = (days, start, key, rule) => key >= start && !isGood(days[key], rule);
 
-  // A different verse each night: one you saved, or one of ours. A verse you chose stays, with a few more words missing each night.
-  function verseFor(start, today, own, saved) {
-    const n = Math.max(0, between(start, today)), night = n % 7;
-    const v = own && own.text ? [own.ref || '', own.text] : saved && saved.length ? saved[n % saved.length] : D.VERSES[n % D.VERSES.length];
-    const words = v[1].split(/\s+/);
-    const order = words.map((_, i) => i).sort((a, b) => (a * 7919 + 13) % 101 - (b * 7919 + 13) % 101 || a - b);
-    const hide = new Set(order.slice(0, Math.min(words.length, own && own.text ? 3 + night : 3 + Math.min(4, Math.round(words.length / 8)))));
-    return { ref: v[0], words: words.map((w, i) => ({ w, hidden: hide.has(i) })), night };
+  // A different verse each day: one you saved, or one of ours.
+  function verseFor(start, today, saved) {
+    const n = Math.max(0, between(start, today)), v = saved && saved.length ? saved[n % saved.length] : D.VERSES[n % D.VERSES.length];
+    return Array.isArray(v) ? { ref: v[0], text: v[1] } : { ref: v.ref, text: v.text };
   }
 
   /* ---- Reading plain words without an AI ---- */
@@ -141,21 +137,6 @@
     return '';
   }
 
-  const STOP = new Set('the and for with that this from your you did was were have had just all day one per before after every minutes minute hours hour pages page about got done finished only then today'.split(' '));
-  const stems = s => (s.toLowerCase().match(/[a-z]{3,}/g) || []).filter(w => !STOP.has(w))
-    .map(w => ({ ran: 'run', ate: 'eat', wrote: 'write', slept: 'sleep' }[w] || w).slice(0, 4));
-  function amount(said, task, target) {
-    let m;
-    if ((m = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent)/i.exec(said))) return Math.min(1, m[1] / 100);
-    if ((m = /(\d+(?:\.\d+)?)\s*(?:of|\/|out of)\s*(?:the\s*)?(\d+(?:\.\d+)?)/i.exec(said)) && +m[2]) return Math.min(1, m[1] / m[2]);
-    if (/\b(didn.?t|did not|skipped|couldn.?t|could not|forgot|haven.?t|have not|never|failed|missed)\b/i.test(said)) return 0;
-    if (/\bhalf\b/i.test(said)) return .5;
-    if (/\b(most|nearly|almost)\b/i.test(said)) return .8;
-    if (/\b(a bit|a little|some of|started)\b/i.test(said)) return .25;
-    const a = /\d+(?:\.\d+)?/.exec(said), b = target ? [target] : /\d+(?:\.\d+)?/.exec(task);
-    if (a && b && +b[0]) return Math.min(1, a[0] / b[0]);
-    return 1;
-  }
   // How much of one task a few words describe. "sure" means the words settle it: "drank 6", "missed 2", "half".
   const COUNT = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
   const SAYS = [[1, /^(i )?(did|finished|completed|done|yes|all|did it|finished it|all of it|all done|did it all|did all of it|finished it all|everything)$/], [.75, /^(i )?(did )?(most|most of it|almost all|almost all of it|nearly all|nearly all of it)$/], [.5, /^(i )?(did |got )?(about |around )?(half|half of it|halfway)$/], [.25, /^(i )?(did )?(just )?(a little|a bit|a little bit)$/], [0, /^(i )?(no|none|nothing|not at all|skipped|skipped it|didn.?t|didn.?t do it|did not do it|did nothing|forgot|i forgot|forgot it)$/]];
@@ -174,23 +155,6 @@
     return is(n / t.target);
   }
   const gradeName = p => p >= 1 ? 'All of it' : p >= .65 ? 'Most of it' : p >= .4 ? 'About half' : p > 0 ? 'A little' : 'Not done';
-  // "Ran 3 of 5 km, skipped the reading" -> [{ i, progress }]
-  function readNote(note, tasks) {
-    if (/^\W*(i\s+)?(did|finished|done)?\s*(it all|everything|all of it|all done|all three)\W*$/i.test(note)) return tasks.map((_, i) => ({ i, progress: 1 }));
-    const out = new Map();
-    for (const part of note.split(/[,;\n]|\.(?!\d)|\bbut\b|\band\b|\bthen\b/i)) {
-      const s = stems(part); if (!s.length) continue;
-      let best = -1, score = 0;
-      tasks.forEach((t, i) => { const n = stems(t.text + ' ' + (t.unit || '')).filter(w => s.includes(w)).length; if (n > score) { score = n; best = i; } });
-      if (best >= 0) { const g = grade(part, tasks[best]); out.set(best, g.sure ? g.progress : amount(part, tasks[best].text, tasks[best].target)); }
-    }
-    if (!out.size) {
-      const open = tasks.map((t, i) => [t, i]).filter(([t]) => (t.progress || 0) < 1);
-      if (open.length === 1 && /\d|\b(done|did|finished|half|most|nearly|almost|skipped|didn.?t)\b/i.test(note)) out.set(open[0][1], amount(note, open[0][0].text, open[0][0].target));
-    }
-    return [...out].map(([i, progress]) => ({ i, progress }));
-  }
-
   /* ---- Tasks that repeat, and adding in plain words ---- */
   const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   // What is on a day: what was saved, plus anything that repeats and has not been saved there yet.
@@ -232,6 +196,6 @@
     return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
   }
 
-  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, eloAt, MOST, receipt, standing, missed, verseFor, areaOf, minutes, weigh, weightKey, weightName, WEIGHTS, grade, gradeName, tooMuch, readNote };
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, eloAt, MOST, receipt, standing, missed, verseFor, areaOf, minutes, weigh, weightKey, weightName, WEIGHTS, grade, gradeName, tooMuch };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
 })(typeof self !== 'undefined' ? self : this);

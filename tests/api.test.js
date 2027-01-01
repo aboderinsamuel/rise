@@ -7,12 +7,12 @@ let calls = [], reply = {}; global.fetch = async (u, o) => { u = String(u); call
 const said = o => ({ body: { choices: [{ message: { content: JSON.stringify(o) } }] } }), signed = { authorization: 'Bearer tok' };
 test('the AI needs a login, a known question and a key, and never shows the key', async () => {
   calls = []; assert.equal((await call(ai, { body: { kind: 'suggest', data: {} } })).code, 401); assert.equal((await call(ai, { headers: signed, body: { kind: 'constructor' } })).code, 400);
-  assert.equal((await call(ai, { headers: signed, body: { kind: 'read', data: 'x'.repeat(13000) } })).code, 400); assert.equal((await call(ai, { headers: signed, body: { kind: 'read', data: {} } })).code, 503); assert.equal(calls.length, 0);
+  assert.equal((await call(ai, { headers: signed, body: { kind: 'grade', data: 'x'.repeat(13000) } })).code, 400); assert.equal((await call(ai, { headers: signed, body: { kind: 'grade', data: {} } })).code, 503); assert.equal(calls.length, 0);
   process.env.MODEL_API_KEY = 'secret'; reply = { use_ai: { body: true }, 'api.meta.ai': said({ tasks: [] }) }; const r = await call(ai, { headers: signed, body: { kind: 'suggest', data: { goals: {} } } });
   assert.deepEqual(r.body, { tasks: [] }); assert.equal(calls[0][1].headers.authorization, 'Bearer tok'); assert.equal(calls[1][1].headers.authorization, 'Bearer secret'); assert(!JSON.stringify(r.body).includes('secret'));
 });
 test('the AI stops at the daily limit, a bad login, or a failing model', async () => {
-  const go = () => call(ai, { headers: signed, body: { kind: 'read', data: {} } });
+  const go = () => call(ai, { headers: signed, body: { kind: 'grade', data: {} } });
   calls = []; reply = { use_ai: { body: false } }; assert.equal((await go()).code, 429); reply = { use_ai: { fail: 401 } }; assert.equal((await go()).code, 401); assert(!calls.some(c => c[0].includes('meta')));
   reply = { use_ai: { body: true }, 'api.meta.ai': { fail: 500, body: {} } }; assert.equal((await go()).code, 502);
 });
