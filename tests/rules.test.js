@@ -146,3 +146,11 @@ test('a heavy task pays more than a light one, and old days are not rescored', (
   assert(pay(t(100, 1), t(5, 0)) > pay(t(100, 0), t(5, 1)) + 10); assert(pay(t(60, 1)) > pay(t(10, 1))); assert(pay(t(120, 1), t(120, 1)) <= 40);
   assert.equal(pay(t(0, 1), t(0, 1)), pay({ ...t(0, 1), text: 'b' }, t(0, 1))); assert.equal(Math.round(R.score(usual).base * 10), USUAL);
 });
+test('one task is graded by what was really done', () => {
+  const water = { text: 'Drink water', target: 8, unit: 'glasses' }, read = { text: 'Read', target: 60, unit: 'min' }, run = { text: 'Run', target: 5, unit: 'km' }, tax = { text: 'Finish tax return', target: 0, unit: '' };
+  const is = (t, note, p) => assert.deepEqual(R.grade(note, t), { progress: p, sure: true }, note), ask = (t, note) => assert(!R.grade(note, t).sure, note);
+  for (const n of ['6', 'drank 6', 'I drank six glasses', 'Drank 6, forgot the rest', '6 of 8', '6 glasses out of 8', 'missed 2', 'forgot the last 2', '2 glasses left', '2 short', '75%', 'only had 6 because I was busy']) is(water, n, .75);
+  is(water, 'drank 10', 1); is(water, 'none', 0); is(water, 'Half.', .5); is(read, '1 hour', 1); is(read, 'read for 30 minutes', .5); is(run, 'ran 4km', .8); is(tax, 'done', 1); is(tax, 'about half', .5); is(tax, '40%', .4);
+  for (const n of ['', 'drank some', 'started at 6', '6pm was my last one', 'had 3 in the morning and 2 at night', "didn't drink all 8", '2 litres']) ask(water, n);
+  ask(run, 'ran for 30 minutes'); ask(tax, 'did 3 forms'); ask(tax, 'not done'); ask(tax, 'almost done but stuck');
+});

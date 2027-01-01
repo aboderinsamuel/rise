@@ -59,6 +59,12 @@
       const got = Object.values(out); return got.length > 5 && new Set(got).size === 1 ? null : out;   // the same answer for everything is no answer
     },
 
+    // One task, in the person's own words. Null if nobody answered or the words don't say.
+    async grade(note, t) {
+      trouble = ''; const r = await ask('grade', 'The person tells you how one planned task went. Work out how much of it they really did, from 0 to 100 percent: what they did divided by what was planned. A reason changes nothing. Trying without doing it is 5 to 15. Use -1 if the words do not say. Then one kind, honest sentence under 14 words. Reply only with JSON: {"did":"...","percent":75,"reply":"..."}', { task: t.text, amount: t.target ? t.target + ' ' + (t.unit || 'times') : 'none given', howItWent: note }, 15000);
+      return r && Number.isFinite(r.percent) && r.percent >= 0 ? { progress: Math.min(100, r.percent) / 100, reply: clean(r.reply, 160) } : null;
+    },
+
     async read(note, tasks) {
       const p = RiseStore.profile || {};
       const r = await ask('read', 'The user is telling you how their day went. Work out how much of each task they did, from 0 to 1. Only include tasks the note speaks about. Then reply in one sentence under 16 words. If, and only if, the note reveals a lasting fact worth knowing on future days, put it in "remember" as one short sentence; otherwise null. Reply only with JSON: {"updates":[{"index":0,"progress":0.5}],"reply":"...","remember":null}',

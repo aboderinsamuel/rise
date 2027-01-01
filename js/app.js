@@ -111,7 +111,7 @@
   function setProgress(k, tid, p, el) {
     const was = list(k).find(t => t.id === tid), before = was ? was.progress || 0 : 0, next = Math.max(0, Math.min(1, p)); if (!was) return;
     if (k > today() && next > before) return toast(name(k) + ' has not come yet. You can plan it now and tick it then.');
-    edit(k, ts => { ts.find(t => t.id === tid).progress = next; });
+    edit(k, ts => { const t = ts.find(t => t.id === tid), g = R.grade(t.said, t); t.progress = next; if (g.sure && Math.abs(g.progress - next) > .02) delete t.said; });   // "drank 6" goes once it is 7
     if (next >= 1 && before < 1) {
       const d = list(k), done = d.filter(t => t.progress >= 1).length, all = done === d.length; ring(done - 1, all && d.length > 1); buzz(all ? [18, 60, 18, 60, 40] : 22); if (el) { gild(el, all ? 34 : 16); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
       if (all && d.length > 1) toast(day(k).prayed ? 'You kept your word. All of it.' : 'All the work is done. Pray, and the day counts.');
@@ -123,14 +123,15 @@
 
   function card(t) {
     const c = h('article.card'), title = h('strong'), sub = h('small'), ctl = h('div.ctl'), stp = h('button.step', { type: 'button' }), tk = h('button.tick', { type: 'button', role: 'checkbox' }, icon('check'));
-    let now = t; const open = h('button.open', { type: 'button', onclick: () => editor(now) }, title, sub);
+    let now = t; const open = h('button.open', { type: 'button', onclick: () => editor(now) }, title, sub), told = h('span'), went = h('button.went', { type: 'button', onclick: () => howItWent(now) }, icon('pen'), told);
     stp.onclick = () => now.unit === 'min' && !(now.progress >= 1) ? startFocus(now) : setProgress(sel, now.id, add(now, 1), stp); tk.onclick = () => setProgress(sel, now.id, now.progress >= 1 ? 0 : 1, tk);
-    ctl.append(stp, tk); c.append(h('div.level'), h('div.art.ghost'), h('div.art.color'), open, ctl);
+    ctl.append(stp, tk); c.append(h('div.level'), h('div.art.ghost'), h('div.art.color'), h('div.side', {}, open, went), ctl);
     c.update = x => {
       now = x; const p = x.progress || 0, done = p >= 1; c.className = 'card a-' + x.area + (done ? ' done' : '') + (c.classList.contains('new') ? ' new' : ''); c.style.setProperty('--p', p); title.textContent = x.text;
       sub.replaceChildren(x.hid ? icon('repeat') : '', x.target ? (p ? num(p * x.target) + ' of ' : '') + num(x.target) + ' ' + (x.unit || 'times') : p > 0 && !done ? 'Part done' : done ? 'Done' : AREA[x.area], x.w ? h('span.heft', {}, R.weightName(x.w)) : '');
       stp.hidden = !x.target || done; stp.replaceChildren(icon(x.unit === 'min' ? 'play' : 'plus')); if (x.target) stp.setAttribute('aria-label', x.unit === 'min' ? 'Start a timer for ' + x.text : 'Add ' + stepOf(x) + ' ' + (x.unit || 'times'));
       tk.setAttribute('aria-checked', done ? 'true' : p ? 'mixed' : 'false'); tk.setAttribute('aria-label', x.text); open.setAttribute('aria-label', 'Edit ' + x.text);
+      const pc = Math.round(p * 100) + '%'; went.hidden = sel > today(); told.textContent = x.said ? pc + ' · ' + x.said : p > 0 && !done ? pc + ' · How did it go?' : 'How did it go?'; went.setAttribute('aria-label', 'How did it go: ' + x.text);
     };
     return c;
   }
@@ -171,6 +172,7 @@
   const guide = () => h('div.guide', {}, [
     [R.eloAt(1).toLocaleString('en-GB'), 'Everyone starts here. You can’t fall below it.'],
     ['+40', 'The most a day pays by itself: ' + Object.keys(R.MOST).map(k => FROM[k].toLowerCase() + ' ' + R.MOST[k]).join(', ') + '.'],
+    ['¾', 'Part of a task still pays. 6 of 8 glasses counts as 75%.'],
     ['Heavy', 'Heavier tasks pay more. Rise weighs each one, and you can change it.'],
     [icon('flame'), 'Good days in a row pay more each time, up to 100 a day. Every seventh adds 25.'],
     [icon('check'), 'A good day: pray and ' + ENOUGH[rule()] + '.'],
@@ -291,9 +293,8 @@
         ...src.filter(s => !have.has(R.parseTask(s.text).text)).map(s => chip(s.text, null, e => { const p = R.parseTask(s.text); edit(k, ts => { ts.push({ id: id(), text: p.text, area: s.area || D.AREAS.find(a => D.IDEAS[a].includes(s.text)) || p.area, target: p.target, unit: p.unit, progress: 0 }); }); e.currentTarget.remove(); ring(1); buzz(12); toast('Added: ' + p.text); refresh(); }, 'plus'))); };
     const move = by => { edit(k, ts => { const i = ts.findIndex(t => t.id === task.id), j = i + by; if (j >= 0 && j < ts.length) ts.splice(j, 0, ts.splice(i, 1)[0]); }); refresh(); buzz(8); };
     const other = R.addDays(k, 1), send = copy => { const item = { text: task.text, area: task.area, target: task.target, unit: task.unit, ...(task.wm ? { w: task.w, wm: true } : null) }; if (!copy) remove(k, task, true); edit(other, ts => { ts.push(Object.assign({ id: id(), progress: 0 }, item)); }); closeSheet(); refresh(); toast((copy ? 'Copied to ' : 'Moved to ') + name(other).toLowerCase().replace(/^(\w)/, c => R.between(today(), other) === 0 || R.between(today(), other) === 1 ? c : c.toUpperCase()) + '.', [['See it', () => visit(other)]]); };
-    const doneSoFar = task && task.target ? h('div.group', {}, h('span.label', {}, 'Done so far'), (() => { const i = h('input', { type: 'number', id: 'f-done', inputMode: 'decimal', min: 0, step: 'any', 'aria-label': 'Done so far', value: num((task.progress || 0) * task.target) }), go = () => setProgress(k, task.id, (+i.value || 0) / (v.target || task.target), null); i.onchange = go; return h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => { i.value = Math.max(0, +i.value - stepOf(task)); go(); } }, icon('minus')), i, h('button', { type: 'button', 'aria-label': 'More', onclick: () => { i.value = +i.value + stepOf(task); go(); } }, icon('plus'))); })()) : null;
     openSheet(task ? 'Change it' : k === today() ? 'What will you do?' : 'For ' + name(k, true), h('form', { onsubmit: e => { e.preventDefault(); save(); } }, what), areas,
-      task ? null : h('div.group', {}, h('span.label', {}, 'Tap to add'), shelf), doneSoFar,
+      task ? null : h('div.group', {}, h('span.label', {}, 'Tap to add'), shelf),
       h('details.more', { open: !!task }, h('summary', {}, 'Amount, weight and repeat'), h('div.group', {}, h('span.label', {}, 'How much'), h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => bump(-1) }, icon('minus')), amount, h('button', { type: 'button', 'aria-label': 'More', onclick: () => bump(1) }, icon('plus'))), h('div.chips', {}, units), custom),
       h('div.group', {}, h('span.label', {}, 'How heavy is it?' + (task && task.w && !task.wm ? ' Rise says ' + R.weightName(task.w).toLowerCase() + '.' : '')), h('div.chips.wrap', {}, heft)),
       h('div.group', {}, h('div.bar', {}, h('span.label', {}, 'Repeat on'), every), week)),
@@ -312,6 +313,34 @@
     if (quietly) return act(); if (el) el.classList.add('gone'); setTimeout(act, el ? 240 : 0); buzz(14);
     const undo = ['Undo', () => { const d = JSON.parse(at); S.saveProfile({ habits: JSON.parse(prof) }); write(k, { tasks: d.tasks, skip: d.skip || [] }); refresh(); }];
     setTimeout(() => toast('Removed ' + task.text, task.hid ? [['Every time', () => { endHabit(task.hid, k); toast('It will not come back.', [undo]); }], undo] : [undo], 9000), 260);
+  }
+
+  // One task, graded by how much of it was really done: an amount, a tap, or plain words.
+  function howItWent(task, hint) {
+    const k = sel, t = list(k).find(x => x.id === task.id); if (!t || k > today()) return; const el = () => cards.get(t.id), unit = t.unit || 'times';
+    let p = t.progress || 0, picked = false; const first = t.said || '';
+    const big = h('strong'), word = h('span'), meter = h('div.grade', { role: 'status' }, big, word);
+    const say = h('textarea', { id: 'f-said', rows: 2, maxLength: 300, placeholder: t.target ? 'Did ' + num(Math.max(1, Math.floor(t.target * .75))) + ', missed the rest' : 'Got halfway, then got tired', 'aria-label': 'Or say it in your words', value: first });
+    const marks = [['None', 0], ['A little', .25], ['Half', .5], ['Most', .75], ['All', 1]], taps = marks.map(([n, v]) => chip(n, false, () => { picked = true; set(v); buzz(10); }));
+    const much = t.target && h('input', { type: 'number', id: 'f-did', inputMode: 'decimal', min: 0, step: 'any', 'aria-label': 'How much you did', oninput: () => { picked = true; set((+much.value || 0) / t.target, true); } });
+    const set = (v, typing) => { p = Math.max(0, Math.min(1, v)); big.textContent = Math.round(p * 100) + '%'; word.textContent = t.target ? num(p * t.target) + ' of ' + num(t.target) + ' ' + unit : R.gradeName(p); meter.style.setProperty('--p', p); taps.forEach((b, i) => b.setAttribute('aria-pressed', String(Math.abs(marks[i][1] - p) < .001))); if (much && !typing) much.value = num(p * t.target); };
+    const nudge = by => { picked = true; set((p * t.target + by * stepOf(t)) / t.target); buzz(8); };
+    say.oninput = () => { picked = false; const g = R.grade(say.value, t); if (g.sure) set(g.progress); };
+    const save = btn('Save', async () => {
+      const text = say.value.replace(/\s+/g, ' ').trim(), g = R.grade(text, t); let reply = '';
+      if (text && text !== first && !picked && !g.sure) {
+        save.disabled = true; save.lastChild.textContent = 'Reading…'; const a = AI.awake ? await AI.grade(text, t) : null;
+        if (!save.isConnected || sel !== k) return; save.disabled = false; save.lastChild.textContent = 'Save';
+        if (picked) { /* they chose while it was reading */ } else if (!a) { picked = true; return toast(AI.trouble || 'I couldn’t tell how much from that. Tap how much you did.', null, 6000); } else { set(a.progress); reply = a.reply; }
+      }
+      const now = list(k).find(x => x.id === t.id); closeSheet(); if (!now) return refresh();
+      edit(k, ts => { const x = ts.find(y => y.id === t.id); if (text) x.said = text; else delete x.said; });
+      setProgress(k, t.id, p, el()); const pc = Math.round(p * 100) + '%';
+      if (reply) toast(pc + '. ' + reply, [['Change it', () => { if (sel === k) howItWent(t); }]], 9000); else if (p < 1) toast(p ? pc + ' done. It counts.' : 'Honest. Tomorrow is another chance.');
+    }, 'wide big gold');
+    openSheet('How did it go?', h('p.about', {}, t.text), meter, much ? h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => nudge(-1) }, icon('minus')), much, h('button', { type: 'button', 'aria-label': 'More', onclick: () => nudge(1) }, icon('plus'))) : null,
+      h('div.five', {}, taps), h('div.group', {}, h('span.label', {}, 'Or say it in your words'), say), h('div.stick', {}, save));
+    sheet.className = 'a-' + t.area; set(p);
   }
 
   // The day's journal. The AI, or the plain reader, can turn it into ticks.

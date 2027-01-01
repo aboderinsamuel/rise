@@ -156,6 +156,24 @@
     if (a && b && +b[0]) return Math.min(1, a[0] / b[0]);
     return 1;
   }
+  // How much of one task a few words describe. "sure" means the words settle it: "drank 6", "missed 2", "half".
+  const COUNT = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+  const SAYS = [[1, /^(i )?(did|finished|completed|done|yes|all|did it|finished it|all of it|all done|did it all|did all of it|finished it all|everything)$/], [.75, /^(i )?(did )?(most|most of it|almost all|almost all of it|nearly all|nearly all of it)$/], [.5, /^(i )?(did |got )?(about |around )?(half|half of it|halfway)$/], [.25, /^(i )?(did )?(just )?(a little|a bit|a little bit)$/], [0, /^(i )?(no|none|nothing|not at all|skipped|skipped it|didn.?t|didn.?t do it|did not do it|did nothing|forgot|i forgot|forgot it)$/]];
+  const unitOf = u => { u = (u || '').toLowerCase(); return /^h(ou)?rs?$|^h$/.test(u) ? 'hour' : /^m$|^min/.test(u) ? 'min' : /^k$|^km|^kilomet/.test(u) ? 'km' : u.replace(/^glasses$/, 'glass').replace(/([^s])s$/, '$1'); };
+  function grade(note, t) {
+    const s = (note || '').toLowerCase().replace(/[’]/g, "'").replace(new RegExp('\\b(' + COUNT.join('|') + ')\\b', 'g'), w => COUNT.indexOf(w)).replace(/\s+/g, ' ').trim(), is = n => ({ progress: Math.min(1, Math.max(0, n)), sure: true }), no = { progress: 0, sure: false }; let m;
+    const said = SAYS.find(x => x[1].test(s.replace(/[.!,]+$/, ''))); if (said) return is(said[0]);
+    const all = s.match(/\d+(?:\.\d+)?/g) || [];
+    if (all.length === 1 && (m = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent)/.exec(s)) && !/\b(left|short|missed|remain)/.test(s)) return is(m[1] / 100);
+    if (all.length === 2 && (m = /(\d+(?:\.\d+)?)\s*(?:[a-z]+ )?(?:out of|of|\/)\s*(?:the |my )?(\d+(?:\.\d+)?)/.exec(s)) && +m[2] && (!t.target || +m[2] === +t.target) && !/\b(left|short|missed|remain)/.test(s)) return is(m[1] / m[2]);
+    if (!t.target || all.length !== 1 || (m = /(\d+(?:\.\d+)?)\s*([a-z%':]*)/.exec(s)) === null || /\d:|%/.test(s)) return no;
+    const want = unitOf(t.unit), got = unitOf(m[2]), n = +m[1] * (want === 'min' && got === 'hour' ? 60 : 1);
+    if (!(got === want || (want === 'min' && got === 'hour') || /^(|and|but|only|so|today|then|because|left|short|more|less|before|in|of|not|didn't|i|forgot|missed|couldn't)$/.test(got)) || /\b(at|by|around|until|till|before|after|since) \d/.test(s)) return no;
+    if (/\b(didn't|not|never|couldn't) (even )?[a-z]+ (all |the |my )*\d/.test(s)) return no;
+    if (/\b(missed|missing|skipped|except|forgot|short by|short of)( the| out on| out| last| by| about| for)* \d/.test(s) || /\d( [a-z]+)? (left|short|to go|more to go|less|remaining|missing)\b/.test(s)) return is((t.target - n) / t.target);
+    return is(n / t.target);
+  }
+  const gradeName = p => p >= 1 ? 'All of it' : p >= .65 ? 'Most of it' : p >= .4 ? 'About half' : p > 0 ? 'A little' : 'Not done';
   // "Ran 3 of 5 km, skipped the reading" -> [{ i, progress }]
   function readNote(note, tasks) {
     if (/^\W*(i\s+)?(did|finished|done)?\s*(it all|everything|all of it|all done|all three)\W*$/i.test(note)) return tasks.map((_, i) => ({ i, progress: 1 }));
@@ -164,7 +182,7 @@
       const s = stems(part); if (!s.length) continue;
       let best = -1, score = 0;
       tasks.forEach((t, i) => { const n = stems(t.text + ' ' + (t.unit || '')).filter(w => s.includes(w)).length; if (n > score) { score = n; best = i; } });
-      if (best >= 0) out.set(best, amount(part, tasks[best].text, tasks[best].target));
+      if (best >= 0) { const g = grade(part, tasks[best]); out.set(best, g.sure ? g.progress : amount(part, tasks[best].text, tasks[best].target)); }
     }
     if (!out.size) {
       const open = tasks.map((t, i) => [t, i]).filter(([t]) => (t.progress || 0) < 1);
@@ -214,6 +232,6 @@
     return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
   }
 
-  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, eloAt, MOST, receipt, standing, missed, verseFor, areaOf, minutes, weigh, weightKey, weightName, WEIGHTS, tooMuch, readNote };
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, eloAt, MOST, receipt, standing, missed, verseFor, areaOf, minutes, weigh, weightKey, weightName, WEIGHTS, grade, gradeName, tooMuch, readNote };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
 })(typeof self !== 'undefined' ? self : this);

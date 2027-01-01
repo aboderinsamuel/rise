@@ -78,6 +78,13 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .a-spirit { --art: url(tex/spirit.webp); --pos: 50% 50%; } .a-mind { --art: url(tex/mind.webp); --pos: 50% 22%; } .a-body { --art: url(tex/body.webp); --pos: 50% 20%; } .a-food { --art: url(tex/food.webp); --pos: 40% 60%; }
 .done .art.color { opacity: 1; }
 .level { position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #ffffff4d, #ffffff2e); transform: scaleX(var(--p)); transform-origin: left; transition: transform .7s var(--out), opacity .8s; } .done .level { opacity: 0; }
+.side { flex: 1; min-width: 0; display: grid; align-content: center; justify-items: start; padding-bottom: 14px; }
+.went { max-width: calc(100% - 18px); min-height: 44px; margin-left: 18px; padding: 0 16px 0 12px; border-radius: 22px; background: #0000003d; color: inherit; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; } .went svg { width: 17px; height: 17px; flex: none; } .went span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .went:active { transform: scale(.96); } .side:has(.went[hidden]) { padding-bottom: 0; }
+.side .open { width: 100%; padding-bottom: 10px; } .side:has(.went[hidden]) .open { padding-bottom: 16px; }
+.five { display: grid; grid-template-columns: 1.1fr 1.35fr .9fr 1fr .75fr; gap: 6px; } .five .chip { justify-content: center; padding-inline: 2px; white-space: nowrap; }
+.toast button { flex: none; white-space: nowrap; } .toast > div { flex: none; }
+.about { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.grade { position: relative; overflow: hidden; isolation: isolate; border-radius: 20px; background: #0004; padding: 14px 18px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .grade::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #ffffff3d; transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .4s var(--spring); } .grade strong { font: 600 44px/1 var(--serif); } .grade span { font-size: 18px; font-weight: 700; text-align: right; }
 .open { flex: 1; text-align: left; padding: 16px 0 16px 18px; display: grid; align-content: center; gap: 4px; }
 .open strong { font-size: 20px; line-height: 1.12; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; } .open small { font-size: 16px; font-weight: 600; opacity: .92; display: flex; gap: 6px; align-items: center; } .open small svg { width: 15px; height: 15px; }
 .ctl { display: flex; align-items: center; gap: 8px; padding: 0 14px 0 8px; }

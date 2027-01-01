@@ -40,7 +40,7 @@
     head('What they asked to be remembered'); say((p.remember === false ? [] : p.memory || []).map(m => '- ' + one(m, 200)).join('\n') || 'Nothing yet.');
     const line = k => { const d = days[k] || {}, ts = k >= today ? R.tasksOn(days, p.habits, k, today) : d.tasks || [], note = d.note != null ? d.note : (d.notes || []).join(' ');
       if (!d.prayed && !ts.length && !note) return wd(k) + ' ' + k + ': nothing recorded';
-      return wd(k) + ' ' + k + (k > today ? ' (planned)' : (k === today ? ' (today, so far)' : R.isGood(d, rule) ? ' (good day)' : '') + (d.prayed ? ', prayed' : ', no prayer') + (d.closed ? ', closed' : '')) + ': ' + (ts.map(t => one(t.text, 120) + amount(t) + (t.w ? ' [' + R.weightName(t.w).toLowerCase() + ']' : '') + ' ' + (did(t) >= 1 ? 'DONE' : did(t) ? Math.round(did(t) * 100) + '%' : 'not done')).join('; ') || 'no tasks') + (note ? '. Journal: "' + one(note, 1500) + '"' : ''); };
+      return wd(k) + ' ' + k + (k > today ? ' (planned)' : (k === today ? ' (today, so far)' : R.isGood(d, rule) ? ' (good day)' : '') + (d.prayed ? ', prayed' : ', no prayer') + (d.closed ? ', closed' : '')) + ': ' + (ts.map(t => one(t.text, 120) + amount(t) + (t.w ? ' [' + R.weightName(t.w).toLowerCase() + ']' : '') + ' ' + (did(t) >= 1 ? 'DONE' : did(t) ? Math.round(did(t) * 100) + '%' : 'not done') + (t.said ? ' (they said: "' + one(t.said, 300) + '")' : '')).join('; ') || 'no tasks') + (note ? '. Journal: "' + one(note, 1500) + '"' : ''); };
     const soon = Object.keys(days).filter(k => k > today && (days[k].tasks || []).length).sort().slice(0, 14);
     if (soon.length) { head('Planned ahead'); soon.forEach(k => say(line(k))); }
     head('Every day, newest first'); let size = out.join('\n').length;
