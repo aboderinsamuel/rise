@@ -16,12 +16,18 @@ module.exports = async (req, res) => {
   if (!token) return say(401, 'log in first');
   if (!process.env.MODEL_API_KEY) return say(503, 'no key yet');
   try { if (!await rpc('use_ai', {}, token)) return say(429, 'enough for today'); } catch (e) { return say(e.status === 401 || e.status === 403 || e.status === 400 ? 401 : 502, 'login not checked'); }
+  const r = await ask(kind, data); if (!r.answer) return say(502, 'no answer');
+  res.setHeader('cache-control', 'no-store'); return res.status(200).json(r.answer);
+};
+async function ask(kind, data) {
+  const k = KINDS[kind];
   try {
     const r = await fetch((process.env.MODEL_API_URL || 'https://api.meta.ai/v1') + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20000),
       headers: { authorization: 'Bearer ' + process.env.MODEL_API_KEY, 'content-type': 'application/json' },
       body: JSON.stringify({ model: process.env.MODEL_NAME || 'muse-ember-1.1', reasoning_effort: 'minimal', max_completion_tokens: 2000, response_format: { type: 'json_schema', json_schema: { name: kind, schema: k.schema, strict: true } },
-        messages: [{ role: 'system', content: VOICE + '\n\n' + k.ask + ' Reply only with JSON.' }, { role: 'user', content: text }] }) });
-    if (!r.ok) { console.error('model', r.status, (await r.text()).slice(0, 300)); return say(502, 'no answer'); }
-    res.setHeader('cache-control', 'no-store'); return res.status(200).json(JSON.parse((await r.json()).choices[0].message.content));
-  } catch (e) { console.error('model', e.name); return say(502, 'no answer'); }
-};
+        messages: [{ role: 'system', content: VOICE + '\n\n' + k.ask + ' Reply only with JSON.' }, { role: 'user', content: JSON.stringify(data || {}) }] }) });
+    if (!r.ok) { const trouble = r.status + ' ' + (await r.text()).slice(0, 300); console.error('model', trouble); return { trouble }; }
+    return { answer: JSON.parse((await r.json()).choices[0].message.content) };
+  } catch (e) { console.error('model', e.name); return { trouble: e.name + ' ' + e.message }; }
+}
+module.exports.ask = ask;
