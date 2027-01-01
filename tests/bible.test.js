@@ -30,3 +30,13 @@ test('the daily quiz asks what is due, and learns from the answers', () => {
   const k = B.known(d); assert.equal(k.v0.box, 2); assert.equal(k.v1.box, 0); assert.equal(B.level(), 'New'); assert.equal(B.streak(d, T), 2); assert.equal(B.streak({ ...d, [T]: { quiz: { v: {} } } }, T), 3); assert.equal(B.streak(d, '2027-01-25'), 0);
   assert(B.quiz(d, T, 'v3', rnd).every(x => x.v.id === 'v3')); const long = D.VERSES.map(v => v[1]).join(' '); for (let i = 0; i < 100; i++) { const n = B.piece(long, rnd).split(' ').length; assert(n >= 3 && n <= 48); }
 });
+test('passages hold whole chapters, and are quizzed without missing words', async () => {
+  const ps = await B.find('Psalm 23', true), be = await B.find('Matthew 5:3-20', true); assert.equal(ps.ref, 'Psalm 23'); assert.equal(ps.text.split('\n').length, 6); assert.equal(be.text.split('\n').length, 18); assert((await B.find('Matthew 5:3-20')).say.includes('Passages'));
+  let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, T = '2027-01-20', P = [ps, be, await B.find('Romans 8:31-39', true)].map((x, i) => ({ id: 'p' + i, p: true, ...x })), V = D.VERSES.slice(0, 9).map(([ref, text], i) => ({ id: 'v' + i, ref, text })), days = { '2027-01-01': { verses: V.concat(P) } };
+  for (let i = 0; i < 300; i++) {
+    const q = B.quiz(days, T, null, rnd); assert.equal(q.length, 5); assert(q.some(x => x.v.p) && q.some(x => !x.v.p), 'both kinds');
+    for (const x of q.concat(B.quiz(days, T, 'passages', rnd))) if (x.v.p) { assert.notEqual(x.type, 'words'); assert(x.show.split(' ').length <= 48 && x.v.text.includes(x.show)); for (const o of x.options) if (!o.right && x.type === 'ref') assert(!B.meets(o.label, x.v.ref), o.label + ' / ' + x.v.ref); }
+  }
+  assert(B.quiz(days, T, 'passages', rnd).every(x => x.v.p)); assert(B.quiz(days, T, 'memory', rnd).every(x => !x.v.p)); assert.equal(B.quiz({ [T]: { verses: P.slice(0, 1) } }, T, null, rnd).length, 2);
+  assert(B.meets('Psalm 23', 'Psalm 23:4') && B.meets('John 3:14–16', 'John 3:16') && !B.meets('John 3:16', 'John 3:17') && !B.meets('John 3:16', '1 John 3:16'));
+});

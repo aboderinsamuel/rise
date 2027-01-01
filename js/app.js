@@ -378,7 +378,7 @@
       h('form', { onsubmit: e => { e.preventDefault(); const t = line.value.trim(); if (!t) return; S.saveProfile({ prayers: (P().prayers || []).concat({ id: id(), text: t }) }); line.value = ''; fillP(); } }, line), btn('Amen', e => amen(e.currentTarget), 'wide big gold', 'flame'));
   }
 
-  const verse = () => R.verseFor(P().start, sel > today() ? today() : sel < P().start ? P().start : sel, P().ownVerse, B.all(S.days).filter(v => v.text.split(' ').length <= 60).map(v => [v.ref, v.text]));
+  const verse = () => R.verseFor(P().start, sel > today() ? today() : sel < P().start ? P().start : sel, P().ownVerse, B.all(S.days).filter(v => !v.p && v.text.split(' ').length <= 60).map(v => [v.ref, v.text]));
   // Finish the verse: put the missing words back in order.
   function verseView() {
     const v = verse(), gaps = [], pads = h('div.words'), strip = w => w.replace(/^[^\w’'-]+|[^\w’'-]+$/g, '');
@@ -478,44 +478,50 @@
   let shelfOn = 'verses', hunt = '';
   const mine = () => B.all(S.days), shelves = () => [{ id: 'church', name: 'Church' }, { id: 'self', name: 'Thoughts' }].concat(P().pads || []);
   const notesAll = () => Object.keys(S.days).sort().reverse().flatMap(k => (S.days[k].pad || []).map(n => Object.assign({ day: k }, n))).sort((a, b) => (b.at || 0) - (a.at || 0));
-  const onDay = (k, f, fn) => write(k, { [f]: fn((day(k)[f] || []).slice()) });
-  function keepVerse(v) {
-    if (mine().some(x => x.ref === v.ref)) return toast(v.ref + ' is already saved.'); const n = { id: id(), ref: v.ref, text: v.text, at: Date.now() };
-    onDay(today(), 'verses', a => a.concat(n)); ring(2); buzz(14); toast('Saved: ' + v.ref, [['Undo', () => { dropVerse(n.id); draw(true); }]], 4000); return true;
+  const SHELF = p => p ? 'passages' : 'memory verses';
+  // One day is saved online as one piece, and there is a limit to its size.
+  const onDay = (k, f, fn) => { const was = day(k)[f] || [], a = fn(was.slice()), size = x => new Blob([JSON.stringify(x)]).size; if (size(Object.assign({}, day(k), { [f]: a })) > 170000 && size(a) > size(was)) { toast('That is all one day can hold. Carry on tomorrow.', null, 6000); return false; } write(k, { [f]: a }); return true; };
+  function keepVerse(v, p) {
+    if (mine().some(x => x.ref === v.ref && !!x.p === !!p)) return toast(v.ref + ' is already in your ' + SHELF(p) + '.'); const n = Object.assign({ id: id(), ref: v.ref, text: v.text, at: Date.now() }, p ? { p: true } : null);
+    if (!onDay(today(), 'verses', a => a.concat(n))) return; ring(2); buzz(14); toast('Saved: ' + v.ref, [['Undo', () => { dropVerse(n.id); if (!sheet.open) draw(true); }]], 4000); return true;
   }
   const dropVerse = i => { for (const k in S.days) if ((S.days[k].verses || []).some(v => v.id === i)) onDay(k, 'verses', a => a.filter(v => v.id !== i)); };
   function bibleView() {
-    if (shelfOn !== 'verses' && !shelves().some(s => s.id === shelfOn)) shelfOn = 'verses';
-    const pick = x => { shelfOn = x; hunt = ''; draw(true); }, bar = h('div.chips.shelves', {}, chip('Verses', shelfOn === 'verses', () => pick('verses')), shelves().map(s => chip(s.name, shelfOn === s.id, () => pick(s.id))), h('button.chip', { type: 'button', 'aria-label': 'Add a section for notes', onclick: shelfSheet }, icon('plus')));
-    app.replaceChildren(h('section.board.page.bible', {}, h('h1', {}, shelfOn === 'verses' ? 'Hide it in your heart.' : shelfOn === 'church' ? 'Church notes' : shelfOn === 'self' ? 'Your thoughts' : shelves().find(s => s.id === shelfOn).name), bar, shelfOn === 'verses' ? versesPart() : notesPart(shelves().find(s => s.id === shelfOn))));
+    const base = shelfOn === 'verses' || shelfOn === 'passages'; if (!base && !shelves().some(s => s.id === shelfOn)) shelfOn = 'verses';
+    const pick = x => { shelfOn = x; hunt = ''; draw(true); }, bar = h('div.chips.wrap.shelves', {}, chip('Memory verses', shelfOn === 'verses', () => pick('verses')), chip('Passages', shelfOn === 'passages', () => pick('passages')), shelves().map(s => chip(s.name, shelfOn === s.id, () => pick(s.id))), h('button.chip', { type: 'button', 'aria-label': 'Add a section for notes', onclick: shelfSheet }, icon('plus')));
+    app.replaceChildren(h('section.board.page.bible', {}, h('h1', {}, shelfOn === 'verses' ? 'Memory verses' : shelfOn === 'passages' ? 'Passages' : shelfOn === 'church' ? 'Church notes' : shelfOn === 'self' ? 'Your thoughts' : shelves().find(s => s.id === shelfOn).name), bar, shelfOn === 'verses' || shelfOn === 'passages' ? versesPart(shelfOn === 'passages') : notesPart(shelves().find(s => s.id === shelfOn))));
     B.warm();
   }
   // Type "Psalm 23:4" and the words appear.
-  function versesPart() {
-    const vs = mine().reverse(), k = B.known(S.days), q = day(today()).quiz, run = B.streak(S.days, today()), many = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-    const box = h('input.name', { type: 'text', id: 'f-ref', placeholder: 'Psalm 23:4', maxLength: 60, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, enterKeyHint: 'done', 'aria-label': 'Chapter and verse' }), out = h('div.found', { 'aria-live': 'polite' }); let got = null, turn = 0;
+  function versesPart(p) {
+    const vs = mine().filter(v => !!v.p === p).reverse(), any = mine().length, k = B.known(S.days), q = day(today()).quiz, run = B.streak(S.days, today()), many = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const box = h('input.name', { type: 'text', id: 'f-ref', placeholder: p ? 'Psalm 23 or Matthew 5:3-12' : 'Psalm 23:4', maxLength: 60, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, enterKeyHint: 'done', 'aria-label': 'Chapter and verse' }), out = h('div.found', { 'aria-live': 'polite' }); let got = null, turn = 0;
     const look = async () => {
-      const t = ++turn, text = box.value.trim(); got = null; const a = text ? await B.find(text) : null; if (t !== turn || !box.isConnected) return; got = a && a.text ? a : null;
+      const t = ++turn, text = box.value.trim(); got = null; const a = text ? await B.find(text, p) : null; if (t !== turn || !box.isConnected) return; got = a && a.text ? a : null;
       out.replaceChildren(...(!text ? [] : !a ? /\d/.test(text) ? [h('p.soft', {}, 'I don’t know that one. Try it like John 3:16.')] : [] : a.say ? [h('p.soft', {}, a.say)] : a.chapter ? [h('p.soft', {}, 'Tap the verse you want.'), h('div.chapter', {}, a.chapter.map((w, i) => h('button', { type: 'button', onclick: () => { box.value = a.ref + ':' + (i + 1); look(); out.scrollIntoView({ block: 'nearest' }); } }, h('b', {}, String(i + 1)), w)))]
-        : [h('blockquote', {}, a.text, h('cite', {}, a.ref + ', KJV')), btn('Save this verse', save, 'wide big gold', 'plus')]));
+        : [h('blockquote', {}, scripture(a), h('cite', {}, a.ref + ', KJV')), btn(p ? 'Save this passage' : 'Save this verse', save, 'wide big gold', 'plus')]));
     };
-    const save = () => { if (got && keepVerse(got)) draw(true); };
+    const save = () => { if (got && keepVerse(got, p)) draw(true); };
     box.oninput = look; if (versesPart.draft) { box.value = versesPart.draft; versesPart.draft = ''; look(); }
-    const card = v => h('button.scripture', { type: 'button', onclick: () => verseCard(v) }, h('span.bar', {}, h('b', {}, v.ref), h('small', {}, B.level(k[v.id]))), h('span.words-of', {}, v.text), h('i.dots', { 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map(i => h('i', { class: k[v.id] && k[v.id].box >= i ? 'on' : '' }))));
-    return [vs.length ? h('div.asker.quizcard', {}, h('h2', {}, q ? q.right === q.of ? 'All ' + q.of + ' right today.' : q.right + ' of ' + q.of + ' right today.' : 'Today’s quiz'), h('p', {}, run > 1 ? many(run, 'day') + ' in a row.' + (q ? '' : ' Keep it going.') : q ? 'Come back tomorrow for the next one.' : 'A few quick questions on your verses.'), btn(q ? 'Practise again' : 'Start', () => startQuiz(), 'wide big gold', 'play')) : null,
-      h('form.group', { onsubmit: e => { e.preventDefault(); save(); } }, h('label.label', { for: 'f-ref' }, 'Add a verse'), box), out,
-      vs.length ? [h('h2', {}, many(vs.length, 'verse') + ' saved'), h('div.cards', {}, vs.map(card))] : [h('p.soft', {}, 'Save your first verse and your daily quiz begins. Or tap one:'), h('div.chips.wrap', {}, ['John 3:16', 'Psalm 23:4', 'Philippians 4:13', 'Joshua 1:9', 'Proverbs 3:5-6', 'Romans 8:28'].map(x => chip(x.replace('-', '–'), null, () => { box.value = x; look(); })))]];
+    const card = v => h('button.scripture', { type: 'button', onclick: () => verseCard(v) }, h('span.bar', {}, h('b', {}, v.ref), p ? null : h('small', {}, B.level(k[v.id]))), h('span.words-of', {}, v.text.replace(/\n/g, ' ')), p ? null : h('i.dots', { 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map(i => h('i', { class: k[v.id] && k[v.id].box >= i ? 'on' : '' }))));
+    return [any ? h('div.asker.quizcard', {}, h('h2', {}, q ? q.right === q.of ? 'All ' + q.of + ' right today.' : q.right + ' of ' + q.of + ' right today.' : 'Today’s quiz'), h('p', {}, run > 1 ? many(run, 'day') + ' in a row.' + (q ? '' : ' Keep it going.') : q ? 'Come back tomorrow for the next one.' : 'A few quick questions, from your memory verses and passages.'), q ? vs.length ? btn(p ? 'Practise my passages' : 'Practise my verses', () => startQuiz(p ? 'passages' : 'memory'), 'wide big gold', 'play') : null : btn('Start', () => startQuiz(), 'wide big gold', 'play')) : null,
+      h('form.group', { onsubmit: e => { e.preventDefault(); save(); } }, h('label.label', { for: 'f-ref' }, p ? 'Add a passage' : 'Add a verse'), box), out,
+      vs.length ? [h('h2', {}, many(vs.length, p ? 'passage' : 'memory verse')), h('div.cards', {}, vs.map(card))] : [h('p.soft', {}, p ? 'Keep any piece of the Bible here, even a whole chapter. You don’t have to memorise it. Or tap one:' : 'Save a verse you want to know by heart. Or tap one:'), h('div.chips.wrap', {}, (p ? ['Psalm 23', 'Matthew 5:3-12', '1 Corinthians 13', 'Romans 8:31-39', 'Ephesians 6:10-18', 'John 15:1-17'] : ['John 3:16', 'Psalm 23:4', 'Philippians 4:13', 'Joshua 1:9', 'Proverbs 3:5-6', 'Romans 8:28']).map(x => chip(x.replace('-', '–'), null, () => { box.value = x; look(); })))]];
   }
+  // A passage reads with its verse numbers.
+  const scripture = v => { const l = v.text.split('\n'), from = (B.parse(v.ref) || {}).v || 1; return l.length < 2 ? v.text : h('div.lines', {}, l.map((t, i) => h('p', {}, h('sup', {}, String(from + i)), t))); };
+  const shift = (v, p) => { const text = p ? v.text : v.text.replace(/\s+/g, ' '); return onDay(v.day, 'verses', a => a.map(x => x.id === v.id ? Object.assign({ id: v.id, ref: v.ref, text, at: v.at }, p ? { p: true } : null) : x)); };
   function verseCard(v) {
-    const own = P().ownVerse || {}, pinned = own.ref === v.ref;
-    openSheet(v.ref, h('blockquote', {}, v.text, h('cite', {}, 'King James Version')), btn('Quiz me on this', () => { closeSheet(); startQuiz(v.id); }, 'wide big gold', 'play'),
-      btn(pinned ? 'Stop closing my days with this' : 'Close my days with this', () => { S.saveProfile({ ownVerse: pinned ? null : { ref: v.ref, text: v.text } }); closeSheet(); toast(pinned ? 'A different verse each day again.' : 'You’ll finish this verse each night.'); }, 'wide plain', 'moon'),
-      btn('Remove', () => { closeSheet(); dropVerse(v.id); draw(true); toast('Removed ' + v.ref, [['Undo', () => { onDay(v.day, 'verses', a => a.concat({ id: v.id, ref: v.ref, text: v.text, at: v.at })); draw(true); }]]); }, 'wide red', 'bin'));
+    const own = P().ownVerse || {}, pinned = own.ref === v.ref, at = B.parse(v.ref), short = at && at.v && at.to - at.v < B.MAX, twin = mine().some(x => x.ref === v.ref && !!x.p !== !!v.p);
+    openSheet(v.ref, h('blockquote', {}, scripture(v), h('cite', {}, 'King James Version')), btn('Quiz me on this', () => { closeSheet(); startQuiz(v.id); }, 'wide big gold', 'play'),
+      v.p ? null : btn(pinned ? 'Stop closing my days with this' : 'Close my days with this', () => { S.saveProfile({ ownVerse: pinned ? null : { ref: v.ref, text: v.text } }); closeSheet(); toast(pinned ? 'A different verse each day again.' : 'You’ll finish this verse each night.'); }, 'wide plain', 'moon'),
+      twin || (v.p && !short) ? null : btn(v.p ? 'Move to memory verses' : 'Move to passages', async () => { let x = v; if (!v.p) { const a = await B.find(v.ref, true).catch(() => null); if (a && a.text) x = Object.assign({}, v, { text: a.text }); } const ok = shift(x, !v.p); closeSheet(); draw(true); if (ok) toast(v.ref + ' is now in your ' + SHELF(!v.p) + '.'); }, 'wide plain', 'right'),
+      btn('Remove', () => { closeSheet(); dropVerse(v.id); draw(true); toast('Removed ' + v.ref, [['Undo', () => { onDay(v.day, 'verses', a => a.concat(Object.assign({ id: v.id, ref: v.ref, text: v.text, at: v.at }, v.p ? { p: true } : null))); draw(true); }]]); }, 'wide red', 'bin'));
   }
 
   // Five questions. What you miss comes round again, and sooner on later days.
   let test = null;
-  function startQuiz(only) { const qs = B.quiz(S.days, today(), only); if (!qs.length) return go('bible'); test = { qs, i: 0, n: qs.length, right: 0, by: {}, day: today(), count: !only && !day(today()).quiz, back: tab }; enter('quiz'); }
+  function startQuiz(only) { const qs = B.quiz(S.days, today(), only); if (!qs.length) return go('bible'); test = { qs, i: 0, n: qs.length, right: 0, by: {}, day: today(), count: !only && !day(today()).quiz, only }; enter('quiz'); }
   function answered(q, ok) { if (q.again) return; if (ok) test.right++; else test.qs.push(Object.assign({}, q, { again: true })); test.by[q.v.id] = ok && test.by[q.v.id] !== 0 ? 1 : 0; }
   function quizView() {
     if (!test) return leave(); const q = test.qs[test.i], out = () => { test = null; leave(); };
@@ -534,13 +540,13 @@
       show(top, h('h2', {}, 'Fill in ' + q.v.ref), text, pads, foot); app.firstChild.classList.add('study'); return deal();
     }
     const opts = h('div.group.answers', {}, q.options.map(o => h('button.offer', { type: 'button', onclick: e => { const b = e.currentTarget, all = [...opts.children]; all.forEach((x, i) => { x.disabled = true; if (q.options[i].right) x.classList.add('right'); }); answered(q, o.right); if (o.right) good(b); else { b.classList.add('wrong'); bad(b); } done(o.right); } }, h('span', {}, o.label))));
-    show(top, h('h2', {}, q.type === 'ref' ? 'Where is this from?' : 'What does ' + q.v.ref + ' say?'), q.type === 'ref' ? h('p.verse.small', {}, q.v.text) : null, opts, foot); app.firstChild.classList.add('study');
+    show(top, h('h2', {}, q.type === 'ref' ? 'Where is this from?' : q.v.p ? 'How does ' + q.v.ref + ' begin?' : 'What does ' + q.v.ref + ' say?'), q.type === 'ref' ? h('p.verse.small', {}, q.show) : null, opts, foot); app.firstChild.classList.add('study');
   }
   function quizEnd(out) {
     const was = B.known(S.days), first = test.count && !day(test.day).quiz; if (first) write(test.day, { quiz: { right: test.right, of: test.n, v: test.by, at: Date.now() } }); test.count = false;
-    const now = B.known(S.days), run = B.streak(S.days, today()), all = test.right === test.n, n = h('div.clock', {}, test.right + ' of ' + test.n), moved = first ? mine().filter(v => test.by[v.id] === 1 && B.level(now[v.id]) !== B.level(was[v.id])) : [];
+    const now = B.known(S.days), run = B.streak(S.days, today()), all = test.right === test.n, n = h('div.clock', {}, test.right + ' of ' + test.n), moved = first ? mine().filter(v => !v.p && test.by[v.id] === 1 && B.level(now[v.id]) !== B.level(was[v.id])) : [];
     show(h('div.space'), h('h1', {}, all ? 'Every one.' : test.right * 2 >= test.n ? 'Well kept.' : 'Keep at it.'), n, moved.length ? h('p', {}, moved.slice(0, 3).map(v => v.ref + ': ' + B.level(now[v.id]).toLowerCase()).join('. ') + '.') : h('p', {}, all ? 'You know these well.' : 'The ones you missed come back sooner.'), run > 1 ? h('p', {}, run + ' days of quizzes in a row.') : null,
-      btn('Done', out, 'wide big gold', 'check'), btn('Practise again', () => startQuiz(), 'wide plain', 'repeat')); ring(all ? 4 : 2, true); if (all) setTimeout(() => n.isConnected && gild(n, 26), 200);
+      btn('Done', out, 'wide big gold', 'check'), btn('Practise again', () => startQuiz(test.only), 'wide plain', 'repeat')); ring(all ? 4 : 2, true); if (all) setTimeout(() => n.isConnected && gild(n, 26), 200);
   }
 
   function notesPart(s) {
@@ -565,8 +571,8 @@
     const text = h('textarea.page-of', { id: 'f-note', maxLength: 20000, placeholder: church ? 'Write as you listen. Type John 3:16 and its words appear below.' : 'Let it out.', 'aria-label': 'Your note', value: old ? old.text || '' : '' }), state = h('p.soft', { role: 'status' }, old ? 'Saved.' : 'Saves as you write.'), box = h('div.group');
     const now = () => ({ id: nid, kind: s.id, title: title.value.trim(), who: who ? who.value.trim() : undefined, text: text.value.trimEnd(), verses: found, at: made });
     last = JSON.stringify(now());
-    const put = () => { clearTimeout(timer); if (gone) return; const n = now(), j = JSON.stringify(n), empty = !n.title && !n.text && !n.who; if (j === last) return; last = j; onDay(k, 'pad', a => { const i = a.findIndex(x => x.id === nid); if (empty) return a.filter(x => x.id !== nid); if (i < 0) return a.concat(n); a[i] = n; return a; }); state.textContent = empty ? 'Saves as you write.' : 'Saved.'; };
-    const show = () => box.replaceChildren(...(found.length ? [h('span.label', {}, 'Verses in this note')] : []), ...found.map(v => h('blockquote', {}, v.text, h('cite', {}, v.ref + ', KJV'), mine().some(x => x.ref === v.ref) ? h('span.kept', {}, icon('check'), 'In your verses') : btn('Save to my verses', () => { keepVerse(v); show(); }, 'sm plain', 'plus'))));
+    const put = () => { clearTimeout(timer); if (gone) return; const n = now(), j = JSON.stringify(n), empty = !n.title && !n.text && !n.who; if (j === last) return; const kept = onDay(k, 'pad', a => { const i = a.findIndex(x => x.id === nid); if (empty) return a.filter(x => x.id !== nid); if (i < 0) return a.concat(n); a[i] = n; return a; }); if (!kept) { state.textContent = 'Not saved. This day is full.'; return; } last = j; state.textContent = empty ? 'Saves as you write.' : 'Saved.'; };
+    const show = () => box.replaceChildren(...(found.length ? [h('span.label', {}, 'Verses in this note')] : []), ...found.map(v => h('blockquote', {}, v.text, h('cite', {}, v.ref + ', KJV'), (at => at ? h('span.kept', {}, icon('check'), 'In your ' + SHELF(at.p)) : h('div.chips.wrap', {}, btn('Memorise', () => { keepVerse(v); show(); }, 'sm plain', 'plus'), btn('Passages', () => { keepVerse(v, true); show(); }, 'sm plain', 'plus')))(mine().find(x => x.ref === v.ref)))));
     const look = async () => { const t = ++turn, refs = B.scan(title.value + '\n' + text.value), got = (await Promise.all(refs.map(async r => { const a = await B.find(r).catch(() => null); return a && a.text ? { ref: a.ref, text: a.text } : found.find(f => f.ref === B.name(r)) || null; }))).filter(Boolean); if (t !== turn || !live) return; if (JSON.stringify(got) !== JSON.stringify(found)) { found = got; show(); put(); } };
     const typed = () => { clearTimeout(timer); timer = setTimeout(() => { put(); look(); }, 450); }; title.oninput = text.oninput = typed; if (who) who.oninput = typed;
     const hide = () => { if (document.hidden) put(); }; document.addEventListener('visibilitychange', hide); addEventListener('pagehide', put);

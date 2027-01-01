@@ -27,14 +27,17 @@
   const books = new Map();
   let open = b => fetch('kjv/' + (b + 1) + '.json').then(r => { if (!r.ok) throw new Error('kjv ' + r.status); return r.json(); });
   const load = b => { if (!books.has(b)) { const p = open(b); books.set(b, p); p.catch(() => books.delete(b)); } return books.get(b); };
+  // Two references that share a verse. Neither can be a wrong answer for the other.
+  const meets = (x, y) => { const a = parse(x), b = parse(y); return !!a && !!b && a.b === b.b && a.c === b.c && (!a.v || !b.v || (a.v <= b.to && b.v <= a.to)); };
   // The words themselves: { ref, text }, or { chapter } to pick from, or { say } when there is no such verse.
-  async function find(raw) {
+  // A passage may be as long as a chapter, and keeps each verse on its own line.
+  async function find(raw, passage) {
     const r = typeof raw === 'string' ? parse(raw) : raw; if (!r) return null; let t;
     try { t = await load(r.b); } catch (e) { return { say: 'I need a connection the first time you open this book.' }; }
     const many = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), ch = t[r.c - 1]; if (!ch) return { say: NAMES[r.b] + ' has ' + many(t.length, 'chapter') + '.' };
-    if (!r.v) return { ref: name(r), chapter: ch }; if (r.v > ch.length) return { say: NAMES[r.b] + ' ' + r.c + ' has ' + many(ch.length, 'verse') + '.' };
-    const x = Object.assign({}, r, { to: Math.min(r.to, ch.length) }); if (x.to - x.v >= MAX) return { say: 'Up to ' + MAX + ' verses at a time.' };
-    return { ref: name(x), text: ch.slice(x.v - 1, x.to).join(' ') };
+    if (!r.v) return passage ? { ref: name(r), text: ch.join('\n') } : { ref: name(r), chapter: ch }; if (r.v > ch.length) return { say: NAMES[r.b] + ' ' + r.c + ' has ' + many(ch.length, 'verse') + '.' };
+    const x = Object.assign({}, r, { to: Math.min(r.to, ch.length) }); if (!passage && x.to - x.v >= MAX) return { say: 'Up to ' + MAX + ' verses to memorise. Longer ones fit in Passages.' };
+    return { ref: name(x), text: ch.slice(x.v - 1, x.to).join(passage ? '\n' : ' ') };
   }
   // Every verse mentioned in a note, like "He read from John 3:16 and Rom 8:28".
   function scan(text) {
@@ -60,21 +63,23 @@
     for (let j = i; j < p.length && (!out.length || count() < 14); j++) out.push(p[j]); for (let j = i - 1; j >= 0 && count() < 8; j--) out.unshift(p[j]); return out.join(' ').split(/\s+/).slice(0, 48).join(' ');
   }
   const opening = t => { const w = t.split(/\s+/); return w.length > 13 ? w.slice(0, 12).join(' ').replace(/[,;:.]$/, '') + '…' : t; };
-  const ASK = ['words', 'ref', 'text'];
+  const ASK = ['words', 'ref', 'text'], KNOW = ['ref', 'text'];   // passages are for knowing, not for learning word by word
   function question(v, type, others, box, rnd) {
     if (type === 'words') {
       const words = piece(v.text, rnd).split(/\s+/), can = words.map((w, i) => [bare(w), i]).filter(([w]) => w.length > 2).map(x => x[1]), gaps = new Set(mix(can, rnd).slice(0, Math.max(1, Math.min(3 + box * 2, Math.ceil(words.length / 2)))));
       return { type, v, words: words.map((w, i) => ({ w, hidden: gaps.has(i) })) };
     }
-    const seen = new Set([v.ref, opening(v.text)]), wrong = mix(others, rnd).filter(o => !seen.has(o.ref) && !seen.has(opening(o.text)) && !v.text.includes(o.text) && !o.text.includes(v.text) && seen.add(o.ref) && seen.add(opening(o.text))).slice(0, type === 'ref' ? 3 : 2);
-    return { type, v, options: mix([v, ...wrong], rnd).map(o => ({ right: o === v, label: type === 'ref' ? o.ref : opening(o.text) })) };
+    const seen = new Set([v.ref, opening(v.text)]), wrong = mix(others, rnd).filter(o => !seen.has(o.ref) && !seen.has(opening(o.text)) && !meets(o.ref, v.ref) && !v.text.includes(o.text) && !o.text.includes(v.text) && seen.add(o.ref) && seen.add(opening(o.text))).slice(0, type === 'ref' ? 3 : 2);
+    return { type, v, show: v.p ? piece(v.text, rnd) : v.text, options: mix([v, ...wrong], rnd).map(o => ({ right: o === v, label: type === 'ref' ? o.ref : opening(o.text) })) };
   }
-  // Up to five questions: what is due first, then the least known, a different kind each time.
+  // Up to five questions: what is due first, then the least known, a different kind each time. "only" is one id, or 'memory' or 'passages'.
   function quiz(days, today, only, rnd = Math.random) {
-    const mine = all(days), k = known(days), box = v => (k[v.id] ? k[v.id].box : 0), due = v => (k[v.id] ? R.addDays(k[v.id].last, WAIT[box(v)]) : '');
-    const line = only ? mine.filter(v => v.id === only) : mix(mine, rnd).sort((a, b) => (due(a) > today) - (due(b) > today) || (due(a) > today ? box(a) - box(b) : 0) || due(a).localeCompare(due(b)));
+    const mine = all(days).map(v => Object.assign(v, { text: v.text.replace(/\s+/g, ' ') })), k = known(days), box = v => (k[v.id] ? k[v.id].box : 0), due = v => (k[v.id] ? R.addDays(k[v.id].last, WAIT[box(v)]) : '');
+    const line = only && only !== 'memory' && only !== 'passages' ? mine.filter(v => v.id === only) : mix(mine.filter(v => !only || !!v.p === (only === 'passages')), rnd).sort((a, b) => (due(a) > today) - (due(b) > today) || (due(a) > today ? box(a) - box(b) : 0) || due(a).localeCompare(due(b)));
     const others = mine.concat(D.VERSES.map(([ref, text]) => ({ ref, text }))), first = Math.floor(rnd() * 3), pick = line.slice(0, 5), out = [];
-    for (let turn = 0; turn < 3 && out.length < 5; turn++) for (const [i, v] of pick.entries()) if (out.length < 5) out.push(question(v, ASK[(first + i + turn) % 3], others, box(v), rnd));
+    // When there are both kinds, both are asked.
+    for (const p of [true, false]) if (pick.length === 5 && !pick.some(v => !!v.p === p)) { const v = line.find(x => !!x.p === p); if (v) pick[4] = v; }
+    for (let turn = 0; turn < 3 && out.length < 5; turn++) for (const [i, v] of pick.entries()) { const kinds = v.p ? KNOW : ASK; if (out.length < 5 && turn < kinds.length) out.push(question(v, kinds[(first + i + turn) % kinds.length], others, box(v), rnd)); }
     return out;
   }
   // Brings every book onto the phone, quietly, so it all works with no connection.
@@ -83,6 +88,6 @@
     if (warmed || !root.caches || !root.navigator || !navigator.serviceWorker) return; warmed = true;
     try { const c = await caches.open('kjv-1'); for (let b = 1; b <= 66; b++) if (!await c.match('kjv/' + b + '.json')) { const r = await fetch('kjv/' + b + '.json'); if (r.ok) await c.put('kjv/' + b + '.json', r); } } catch (e) { warmed = false; }
   }
-  const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, bare, piece, from(fn) { open = fn; books.clear(); } };
+  const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, bare, piece, meets, MAX, from(fn) { open = fn; books.clear(); } };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseBible = api;
 })(typeof self !== 'undefined' ? self : globalThis);
