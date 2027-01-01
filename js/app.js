@@ -113,7 +113,7 @@
     c.update = x => {
       now = x; const p = x.progress || 0, done = p >= 1; c.className = 'card a-' + x.area + (done ? ' done' : '') + (c.classList.contains('new') ? ' new' : ''); c.style.setProperty('--p', p); title.textContent = x.text;
       sub.replaceChildren(x.hid ? icon('repeat') : '', x.target ? (p ? num(p * x.target) + ' of ' : '') + num(x.target) + ' ' + (x.unit || 'times') : p > 0 && !done ? 'Part done' : done ? 'Done' : AREA[x.area]);
-      stp.hidden = !x.target || done; stp.replaceChildren(icon(x.unit === 'min' ? 'play' : 'plus')); stp.setAttribute('aria-label', x.unit === 'min' ? 'Start a timer for ' + x.text : 'Add ' + stepOf(x) + ' ' + x.unit);
+      stp.hidden = !x.target || done; stp.replaceChildren(icon(x.unit === 'min' ? 'play' : 'plus')); if (x.target) stp.setAttribute('aria-label', x.unit === 'min' ? 'Start a timer for ' + x.text : 'Add ' + stepOf(x) + ' ' + (x.unit || 'times'));
       tk.setAttribute('aria-checked', done ? 'true' : p ? 'mixed' : 'false'); tk.setAttribute('aria-label', x.text); open.setAttribute('aria-label', 'Edit ' + x.text);
     };
     return c;
@@ -133,7 +133,7 @@
   let last = null;
   const signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
   const toNext = c => c.next.toLocaleString('en-GB') + ' to go';
-  const eloBar = (c, right, cls) => { const el = h('button.elo', { type: 'button', class: cls, style: '--p:' + c.into, onclick: eloSheet }); el.fill = (c, right) => { el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), c.run ? h('span.fire.lit', {}, icon('flame'), String(c.run)) : null, h('span.up', {}, right), h('i')); el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo, streak ' + c.run + '. How it works.'); }; el.fill(c, right); return el; };
+  const eloBar = (c, right, cls) => { const el = h('button.elo', { type: 'button', class: cls, style: '--p:' + c.into, onclick: eloSheet }); el.fill = (c, right) => { el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), c.run ? h('span.fire.lit', {}, icon('flame'), String(c.run)) : '', h('span.up', {}, right), h('i')); el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo, streak ' + c.run + '. How it works.'); }; el.fill(c, right); return el; };
   // Levels are counted this way since January 2027. The first look under new rules is not a promotion.
   const RULES = 2, levelled = c => { if (S.demo) return false; if (P().level == null || P().eloRules !== RULES) { S.saveProfile({ level: c.level, eloRules: RULES }); return false; } if (c.level <= P().level) return false; S.saveProfile({ level: c.level }); return true; };
   function elo() {
@@ -177,7 +177,7 @@
   }
   function fill(first) {
     const T = parts, k = sel, t = today(), d = full(k), wd = (R.toDate(k).getDay() + 6) % 7, mon = R.addDays(k, -wd);
-    T.bar.replaceChildren(h('b', {}, name(k)), k !== t ? h('button.glass', { type: 'button', onclick: () => visit(t) }, 'Today') : null, d.prayed ? h('button.glass.on', { type: 'button', 'aria-label': 'Prayed. Tap to undo.', onclick: () => { write(k, { prayed: false }); refresh(); toast('Prayer undone.', [['Undo', () => { write(k, { prayed: true }); refresh(); }]]); } }, icon('flame'), 'Prayed') : '',
+    T.bar.replaceChildren(h('b', {}, name(k)), k !== t ? h('button.glass', { type: 'button', onclick: () => visit(t) }, 'Today') : '', d.prayed ? h('button.glass.on', { type: 'button', 'aria-label': 'Prayed. Tap to undo.', onclick: () => { write(k, { prayed: false }); refresh(); toast('Prayer undone.', [['Undo', () => { write(k, { prayed: true }); refresh(); }]]); } }, icon('flame'), 'Prayed') : '',
       h('button.glass', { type: 'button', 'aria-label': 'Journal for this day', onclick: journal }, icon('pen'), day(k).note || (day(k).notes || []).length ? 'Journal' : ''));
     [...T.bar.childNodes].forEach(n => { if (n.nodeType === 3) n.remove(); });
     const line = headline(k); if (T.title.textContent !== line) T.title.textContent = line;
