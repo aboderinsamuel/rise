@@ -5,6 +5,8 @@ const str = { type: 'string' }, obj = (p) => ({ type: 'object', properties: p, r
 const KINDS = {
   suggest: { ask: 'Suggest four small, concrete tasks for one day, drawn from what you remember and their recent days. Each fits in an hour or less, starts with a verb, is under 9 words, uses a number and unit where it helps (Read 20 pages), and can be plainly finished or not. Use different areas. Do not repeat tasks already picked. If recent days went badly, go smaller.',
     schema: obj({ tasks: { type: 'array', items: obj({ text: str, area: { type: 'string', enum: ['spirit', 'mind', 'body', 'food'] } }) } }) },
+  weigh: { ask: 'Weigh each task for an ordinary adult, as a whole number from 5 to 120 in steps of 5. Weight is the minutes of real effort it takes, raised when it is physically hard, mentally demanding or takes courage or self-control, lowered when it is easy or passive. Judge the task as worded, for one day. Use this scale: drink water 5, make the bed 5, take vitamins 5, text a friend 5, tidy a desk 10, call mum 15, do the dishes 15, walk the dog 20, do laundry 25, no sugar all day 35, cook dinner 40, clean the kitchen 40, no social media all day 45, a hard conversation 45, clean the whole house 90, gym session 75, job interview 90, write an essay 100, finish a tax return 100, fast all day 75, move house 120, run a marathon 120. Return one weight per task, in the same order.',
+    schema: obj({ weights: { type: 'array', items: { type: 'integer' } } }) },
   read: { ask: 'The user is telling you how their day went. Work out how much of each task they did, from 0 to 1. Only include tasks the note speaks about. Then reply in one sentence under 16 words. If, and only if, the note reveals a lasting fact worth knowing on future days, put it in "remember" as one short sentence; otherwise use an empty string.',
     schema: obj({ updates: { type: 'array', items: obj({ index: { type: 'integer' }, progress: { type: 'number' } }) }, reply: str, remember: str }) }
 };
@@ -35,3 +37,4 @@ async function ask(kind, data) {
     return { answer: JSON.parse((await r.json()).choices[0].message.content) };
   } catch (e) { console.error('model', e.name); return { trouble: e.name + ' ' + e.message }; }
 }
+module.exports.ask = ask;
