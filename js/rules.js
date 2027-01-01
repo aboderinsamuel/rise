@@ -101,13 +101,13 @@
 
   const missed = (days, start, key, rule) => key >= start && !isGood(days[key], rule);
 
-  // One verse for seven nights. Each night a few more words are missing.
-  function verseFor(start, today, own) {
+  // A different verse each night: one you saved, or one of ours. A verse you chose stays, with a few more words missing each night.
+  function verseFor(start, today, own, saved) {
     const n = Math.max(0, between(start, today)), night = n % 7;
-    const v = own && own.text ? [own.ref || '', own.text] : D.VERSES[Math.floor(n / 7) % D.VERSES.length];
+    const v = own && own.text ? [own.ref || '', own.text] : saved && saved.length ? saved[n % saved.length] : D.VERSES[n % D.VERSES.length];
     const words = v[1].split(/\s+/);
     const order = words.map((_, i) => i).sort((a, b) => (a * 7919 + 13) % 101 - (b * 7919 + 13) % 101 || a - b);
-    const hide = new Set(order.slice(0, Math.min(words.length, 3 + night)));
+    const hide = new Set(order.slice(0, Math.min(words.length, own && own.text ? 3 + night : 3 + Math.min(4, Math.round(words.length / 8)))));
     return { ref: v[0], words: words.map((w, i) => ({ w, hidden: hide.has(i) })), night };
   }
 

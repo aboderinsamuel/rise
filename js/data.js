@@ -46,7 +46,22 @@
     ['Proverbs 16:32', 'He that is slow to anger is better than the mighty; and he that ruleth his spirit than he that taketh a city.'],
     ['1 Corinthians 16:13', 'Watch ye, stand fast in the faith, quit you like men, be strong.'],
     ['Micah 6:8', 'He hath shewed thee, O man, what is good; and what doth the LORD require of thee, but to do justly, and to love mercy, and to walk humbly with thy God?'],
-    ['Proverbs 4:7', 'Wisdom is the principal thing; therefore get wisdom: and with all thy getting get understanding.']
+    ['Proverbs 4:7', 'Wisdom is the principal thing; therefore get wisdom: and with all thy getting get understanding.'],
+    ['John 3:16', 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.'],
+    ['Psalm 23:4', 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.'],
+    ['Philippians 4:13', 'I can do all things through Christ which strengtheneth me.'],
+    ['Proverbs 3:5–6', 'Trust in the LORD with all thine heart; and lean not unto thine own understanding. In all thy ways acknowledge him, and he shall direct thy paths.'],
+    ['Romans 8:28', 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.'],
+    ['Isaiah 40:31', 'But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.'],
+    ['Psalm 119:105', 'Thy word is a lamp unto my feet, and a light unto my path.'],
+    ['Matthew 6:33', 'But seek ye first the kingdom of God, and his righteousness; and all these things shall be added unto you.'],
+    ['2 Timothy 1:7', 'For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind.'],
+    ['Psalm 46:1', 'God is our refuge and strength, a very present help in trouble.'],
+    ['Hebrews 11:1', 'Now faith is the substance of things hoped for, the evidence of things not seen.'],
+    ['Romans 12:2', 'And be not conformed to this world: but be ye transformed by the renewing of your mind, that ye may prove what is that good, and acceptable, and perfect, will of God.'],
+    ['1 Corinthians 10:13', 'There hath no temptation taken you but such as is common to man: but God is faithful, who will not suffer you to be tempted above that ye are able; but will with the temptation also make a way to escape, that ye may be able to bear it.'],
+    ['Matthew 11:28', 'Come unto me, all ye that labour and are heavy laden, and I will give you rest.'],
+    ['Psalm 27:1', 'The LORD is my light and my salvation; whom shall I fear? the LORD is the strength of my life; of whom shall I be afraid?']
   ];
 
   const AREAS = ['spirit', 'mind', 'body', 'food'];

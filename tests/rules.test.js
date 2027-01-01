@@ -42,10 +42,10 @@ test('the day turns at 3 am, across months and clock changes', () => {
   for (let k = '2026-01-01', i = 0; i < 400; i++) { const n = R.addDays(k, 1); assert.equal(R.between(k, n), 1); k = n; }
 });
 test('verse fades over seven nights then changes', () => {
-  const hidden = n => R.verseFor('2026-01-01', R.addDays('2026-01-01', n)).words.filter(w => w.hidden).length;
-  assert.equal(hidden(0), 3); for (let i = 1; i < 7; i++) assert(hidden(i) > hidden(i - 1));
-  const v = R.verseFor('2026-01-01', '2026-01-07'); assert.equal(v.words.filter(w => w.hidden).length, 9);
-  assert.notEqual(R.verseFor('2026-01-01', '2026-01-08').ref, v.ref);
+  const at = (n, own, saved) => R.verseFor('2026-01-01', R.addDays('2026-01-01', n), own, saved), gaps = v => v.words.filter(w => w.hidden).length, own = { ref: 'A 1:1', text: 'one two three four five six seven eight nine ten eleven twelve' };
+  assert.equal(new Set([...Array(31).keys()].map(n => at(n).ref)).size, 31); assert(gaps(at(0)) >= 3 && gaps(at(0)) <= 7);
+  assert(gaps(at(6, own)) > gaps(at(0, own))); assert.equal(at(3, own).ref, 'A 1:1');
+  const two = [['B 1:1', 'some words here now'], ['C 1:1', 'other words here now']]; assert.deepEqual([0, 1, 2].map(n => at(n, null, two).ref), ['B 1:1', 'C 1:1', 'B 1:1']);
 });
 test('reads a note in plain words', () => {
   const t = [{ text: 'Run 5 km' }, { text: 'Read 20 pages' }, { text: 'Cook one meal at home' }];

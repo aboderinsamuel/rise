@@ -1,6 +1,6 @@
 // Everything Rise knows about a person, written out so the AI can answer from all of it.
 (function (root) {
-  const R = root.RiseRules || require('./rules.js'), D = root.RiseData || require('./data.js');
+  const B = root.RiseBible || require('./bible.js'), R = root.RiseRules || require('./rules.js'), D = root.RiseData || require('./data.js');
   const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], AREA = { spirit: 'Spirit', mind: 'Mind', body: 'Body', food: 'Food' }, LIMIT = 120000;
   const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : 'none', one = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n), num = n => Math.round(n * 10) / 10;
   const amount = t => t.target ? ', ' + num(t.target) + ' ' + (t.unit || 'times') : '', wd = k => WD[R.toDate(k).getDay()], did = t => Math.min(1, Math.max(0, t.progress || 0));
@@ -37,6 +37,10 @@
     head('What repeats'); say(habits.length ? habits.map(h => '- ' + one(h.text, 120) + amount(h) + ': ' + (h.days.length === 7 ? 'every day' : h.days.map(d => WD[d]).join(', '))).join('\n') : 'Nothing.');
     head('Their prayers'); say((p.prayers || []).map(x => '- ' + one(x.text, 200) + (x.answered ? ' (answered)' : '')).join('\n') || 'None written down.');
     if (own.text) { head('The verse they chose'); say(one(own.text, 500) + ' ' + one(own.ref, 60)); }
+    const vs = B.all(days), kn = B.known(days), qd = Object.keys(days).filter(k => days[k].quiz).sort();
+    if (vs.length) { head('Bible verses they saved (King James)'); vs.slice(-80).forEach(v => say('- ' + v.ref + ' (' + B.level(kn[v.id]).toLowerCase() + ', saved ' + v.day + '): ' + one(v.text, 400))); say(qd.length ? 'Daily Bible quiz taken on ' + qd.length + ' days, ' + B.streak(days, today) + ' in a row now. Latest: ' + qd.slice(-7).map(k => k + ' ' + days[k].quiz.right + ' of ' + days[k].quiz.of).join(', ') + '.' : 'They have not taken the daily Bible quiz yet.'); }
+    const shelf = Object.assign({ church: 'Church', self: 'Thoughts' }, Object.fromEntries((p.pads || []).map(x => [x.id, one(x.name, 24)]))), pad = Object.keys(days).sort().reverse().flatMap(k => (days[k].pad || []).map(n => Object.assign({ day: k }, n)));
+    if (pad.length) { head('Their notes, newest first'); let room = 30000; for (const n of pad) { const l = '- ' + n.day + ', ' + (shelf[n.kind] || 'Note') + (n.title ? ', "' + one(n.title, 120) + '"' : '') + (n.who ? ', preached by ' + one(n.who, 60) : '') + ': ' + one(n.text, 2500); if ((room -= l.length) < 0) { say('Older notes are left out.'); break; } say(l); } }
     head('What they asked to be remembered'); say((p.remember === false ? [] : p.memory || []).map(m => '- ' + one(m, 200)).join('\n') || 'Nothing yet.');
     const line = k => { const d = days[k] || {}, ts = k >= today ? R.tasksOn(days, p.habits, k, today) : d.tasks || [], note = d.note != null ? d.note : (d.notes || []).join(' ');
       if (!d.prayed && !ts.length && !note) return wd(k) + ' ' + k + ': nothing recorded';

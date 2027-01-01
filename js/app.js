@@ -1,6 +1,7 @@
 // The screens. Everything on them can be added, changed, moved or removed, on any day.
 (function () {
   const R = RiseRules, D = RiseData, S = RiseStore, AI = RiseAI, L = RiseLight;
+  const B = RiseBible;
   const $ = id => document.getElementById(id), app = $('app'), tabs = $('tabs'), sheet = $('sheet'), toastBox = $('toast'), vigil = $('vigil'), root = document.documentElement;
   const AREA = { spirit: 'Spirit', mind: 'Mind', body: 'Body', food: 'Food' }, UNITS = ['min', 'pages', 'km', 'reps', 'glasses', 'times'];
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,6 +22,7 @@
     grid: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z', frame: 'M4 4h16v16H4zM7.5 16l3.5-4.5 2.5 3 1.5-1.8 2 3.3', me: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6',
     flame: 'M12 3c.6 3.4 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.4 2-4.5.3 1.5 1 2.3 2 2.7C10 8.5 10.5 5.5 12 3z', repeat: 'M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3',
     left: 'M14.5 5.5L8 12l6.5 6.5', right: 'M9.5 5.5L16 12l-6.5 6.5', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', bin: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13', pen: 'M5 19l1-4L16.5 4.5l3 3L9 18z', moon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z',
+    book: 'M4.5 5.5c3-1.2 5.5-.8 7.5.9 2-1.7 4.5-2.1 7.5-.9v13c-3-1.2-5.5-.8-7.5.9-2-1.7-4.5-2.1-7.5-.9zM12 6.4v13',
     send: 'M12 15V4M8 8l4-4 4 4M5 13v6.5h14V13', spark: 'M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z', copy: 'M8.5 8.5H20V20H8.5zM15.5 8.5V4H4v11.5h4.5'
   };
   const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[n]); s.append(p); return s; };
@@ -228,6 +230,7 @@
     else end.push(h('div.two', {}, btn('Ideas', () => editor(), 'plain', 'spark'), btn('How did it go?', journal, 'plain', 'pen')));
     if (k <= t && n && !d.closed && (night() || (R.share(d) >= 1 && d.prayed) || k < t)) end.push(btn('Close the day', () => enter('verse'), 'wide big red', 'moon'));
     if (k === t && d.closed) end.push(btn('Plan tomorrow', () => visit(R.addDays(t, 1)), 'wide gold', 'right'));
+    if (k === t && !d.quiz && B.all(S.days).length) end.unshift(btn('Today’s Bible quiz', () => startQuiz(), 'wide gold', 'book'));
     T.end.replaceChildren(...end); T.end.className = 'group'; light();
   }
   function visit(k) { sel = k; tab = 'today'; stage = null; draw(); }
@@ -375,7 +378,7 @@
       h('form', { onsubmit: e => { e.preventDefault(); const t = line.value.trim(); if (!t) return; S.saveProfile({ prayers: (P().prayers || []).concat({ id: id(), text: t }) }); line.value = ''; fillP(); } }, line), btn('Amen', e => amen(e.currentTarget), 'wide big gold', 'flame'));
   }
 
-  const verse = () => R.verseFor(P().start, sel > today() ? today() : sel < P().start ? P().start : sel, P().ownVerse);
+  const verse = () => R.verseFor(P().start, sel > today() ? today() : sel < P().start ? P().start : sel, P().ownVerse, B.all(S.days).filter(v => v.text.split(' ').length <= 60).map(v => [v.ref, v.text]));
   // Finish the verse: put the missing words back in order.
   function verseView() {
     const v = verse(), gaps = [], pads = h('div.words'), strip = w => w.replace(/^[^\w’'-]+|[^\w’'-]+$/g, '');
@@ -468,7 +471,108 @@
       veil = h('article.hang.veil', { style: `background-image:url(art/${next.id}.jpg);background-position:50% 100%;--lift:4%` }, h('div.cloth'), h('h2', {}, next.name), almost(next, c, s) ? h('p', {}, HOLD) : toward(next, c, s), h('div', {}, btn('Go earn it', () => visit(today()), 'sm gold')));
       setTimeout(() => veil.style.setProperty('--lift', lift + '%'), 60);
     }
-    app.replaceChildren(h('section.board.page', {}, h('h1', {}, 'Your gallery'), veil, have));
+    app.replaceChildren(h('section.board.page', {}, h('div.bar', {}, h('h1', {}, 'Your gallery'), h('button.x', { type: 'button', 'aria-label': 'Back to You', onclick: () => go('you') }, icon('left'))), veil, have));
+  }
+
+  /* ---------- Bible: verses, the daily quiz, notes ---------- */
+  let shelfOn = 'verses', hunt = '';
+  const mine = () => B.all(S.days), shelves = () => [{ id: 'church', name: 'Church' }, { id: 'self', name: 'Thoughts' }].concat(P().pads || []);
+  const notesAll = () => Object.keys(S.days).sort().reverse().flatMap(k => (S.days[k].pad || []).map(n => Object.assign({ day: k }, n))).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const onDay = (k, f, fn) => write(k, { [f]: fn((day(k)[f] || []).slice()) });
+  function keepVerse(v) {
+    if (mine().some(x => x.ref === v.ref)) return toast(v.ref + ' is already saved.'); const n = { id: id(), ref: v.ref, text: v.text, at: Date.now() };
+    onDay(today(), 'verses', a => a.concat(n)); ring(2); buzz(14); toast('Saved: ' + v.ref, [['Undo', () => { dropVerse(n.id); draw(true); }]], 4000); return true;
+  }
+  const dropVerse = i => { for (const k in S.days) if ((S.days[k].verses || []).some(v => v.id === i)) onDay(k, 'verses', a => a.filter(v => v.id !== i)); };
+  function bibleView() {
+    if (shelfOn !== 'verses' && !shelves().some(s => s.id === shelfOn)) shelfOn = 'verses';
+    const pick = x => { shelfOn = x; hunt = ''; draw(true); }, bar = h('div.chips.shelves', {}, chip('Verses', shelfOn === 'verses', () => pick('verses')), shelves().map(s => chip(s.name, shelfOn === s.id, () => pick(s.id))), h('button.chip', { type: 'button', 'aria-label': 'Add a section for notes', onclick: shelfSheet }, icon('plus')));
+    app.replaceChildren(h('section.board.page.bible', {}, h('h1', {}, shelfOn === 'verses' ? 'Hide it in your heart.' : shelfOn === 'church' ? 'Church notes' : shelfOn === 'self' ? 'Your thoughts' : shelves().find(s => s.id === shelfOn).name), bar, shelfOn === 'verses' ? versesPart() : notesPart(shelves().find(s => s.id === shelfOn))));
+    B.warm();
+  }
+  // Type "Psalm 23:4" and the words appear.
+  function versesPart() {
+    const vs = mine().reverse(), k = B.known(S.days), q = day(today()).quiz, run = B.streak(S.days, today()), many = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const box = h('input.name', { type: 'text', id: 'f-ref', placeholder: 'Psalm 23:4', maxLength: 60, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, enterKeyHint: 'done', 'aria-label': 'Chapter and verse' }), out = h('div.found', { 'aria-live': 'polite' }); let got = null, turn = 0;
+    const look = async () => {
+      const t = ++turn, text = box.value.trim(); got = null; const a = text ? await B.find(text) : null; if (t !== turn || !box.isConnected) return; got = a && a.text ? a : null;
+      out.replaceChildren(...(!text ? [] : !a ? /\d/.test(text) ? [h('p.soft', {}, 'I don’t know that one. Try it like John 3:16.')] : [] : a.say ? [h('p.soft', {}, a.say)] : a.chapter ? [h('p.soft', {}, 'Tap the verse you want.'), h('div.chapter', {}, a.chapter.map((w, i) => h('button', { type: 'button', onclick: () => { box.value = a.ref + ':' + (i + 1); look(); out.scrollIntoView({ block: 'nearest' }); } }, h('b', {}, String(i + 1)), w)))]
+        : [h('blockquote', {}, a.text, h('cite', {}, a.ref + ', KJV')), btn('Save this verse', save, 'wide big gold', 'plus')]));
+    };
+    const save = () => { if (got && keepVerse(got)) draw(true); };
+    box.oninput = look; if (versesPart.draft) { box.value = versesPart.draft; versesPart.draft = ''; look(); }
+    const card = v => h('button.scripture', { type: 'button', onclick: () => verseCard(v) }, h('span.bar', {}, h('b', {}, v.ref), h('small', {}, B.level(k[v.id]))), h('span.words-of', {}, v.text), h('i.dots', { 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map(i => h('i', { class: k[v.id] && k[v.id].box >= i ? 'on' : '' }))));
+    return [vs.length ? h('div.asker.quizcard', {}, h('h2', {}, q ? q.right === q.of ? 'All ' + q.of + ' right today.' : q.right + ' of ' + q.of + ' right today.' : 'Today’s quiz'), h('p', {}, run > 1 ? many(run, 'day') + ' in a row.' + (q ? '' : ' Keep it going.') : q ? 'Come back tomorrow for the next one.' : 'A few quick questions on your verses.'), btn(q ? 'Practise again' : 'Start', () => startQuiz(), 'wide big gold', 'play')) : null,
+      h('form.group', { onsubmit: e => { e.preventDefault(); save(); } }, h('label.label', { for: 'f-ref' }, 'Add a verse'), box), out,
+      vs.length ? [h('h2', {}, many(vs.length, 'verse') + ' saved'), h('div.cards', {}, vs.map(card))] : [h('p.soft', {}, 'Save your first verse and your daily quiz begins. Or tap one:'), h('div.chips.wrap', {}, ['John 3:16', 'Psalm 23:4', 'Philippians 4:13', 'Joshua 1:9', 'Proverbs 3:5-6', 'Romans 8:28'].map(x => chip(x.replace('-', '–'), null, () => { box.value = x; look(); })))]];
+  }
+  function verseCard(v) {
+    const own = P().ownVerse || {}, pinned = own.ref === v.ref;
+    openSheet(v.ref, h('blockquote', {}, v.text, h('cite', {}, 'King James Version')), btn('Quiz me on this', () => { closeSheet(); startQuiz(v.id); }, 'wide big gold', 'play'),
+      btn(pinned ? 'Stop closing my days with this' : 'Close my days with this', () => { S.saveProfile({ ownVerse: pinned ? null : { ref: v.ref, text: v.text } }); closeSheet(); toast(pinned ? 'A different verse each day again.' : 'You’ll finish this verse each night.'); }, 'wide plain', 'moon'),
+      btn('Remove', () => { closeSheet(); dropVerse(v.id); draw(true); toast('Removed ' + v.ref, [['Undo', () => { onDay(v.day, 'verses', a => a.concat({ id: v.id, ref: v.ref, text: v.text, at: v.at })); draw(true); }]]); }, 'wide red', 'bin'));
+  }
+
+  // Five questions. What you miss comes round again, and sooner on later days.
+  let test = null;
+  function startQuiz(only) { const qs = B.quiz(S.days, today(), only); if (!qs.length) return go('bible'); test = { qs, i: 0, n: qs.length, right: 0, by: {}, day: today(), count: !only && !day(today()).quiz, back: tab }; enter('quiz'); }
+  function answered(q, ok) { if (q.again) return; if (ok) test.right++; else test.qs.push(Object.assign({}, q, { again: true })); test.by[q.v.id] = ok && test.by[q.v.id] !== 0 ? 1 : 0; }
+  function quizView() {
+    if (!test) return leave(); const q = test.qs[test.i], out = () => { test = null; leave(); };
+    const top = h('div.bar', {}, h('button.glass', { type: 'button', 'aria-label': 'Leave the quiz', onclick: out }, icon('x')), h('div.pips', { role: 'img', 'aria-label': 'Question ' + Math.min(test.i + 1, test.qs.length) + ' of ' + test.qs.length }, test.qs.map((_, i) => h('i', { class: i < test.i ? 'on' : i === test.i ? 'now' : '' }))));
+    if (!q) return quizEnd(out);
+    const next = btn('Next', () => { test.i++; draw(); }, 'wide big gold', 'right'), foot = h('div.group'), done = ok => { foot.replaceChildren(h('p.verdict', { role: 'status' }, ok ? 'Right.' : 'Not quite. You’ll see it again.'), next); foot.scrollIntoView({ block: 'end', behavior: calm.matches ? 'auto' : 'smooth' }); };
+    const good = el => { ring(Math.min(test.i + 1, 7)); buzz(16); if (el) gild(el, 16); }, bad = el => { buzz([30, 40, 30]); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } };
+    if (q.type === 'words') {
+      const gaps = [], pads = h('div.words'); let i = 0, slips = 0;
+      const text = h('p.verse.small', {}, q.words.map(w => { if (!w.hidden) return [w.w, ' ']; const g = h('span.gap', { 'aria-label': 'missing word' }, w.w); gaps.push(g); return [g, ' ']; }));
+      const deal = () => {
+        gaps.forEach((g, n) => g.classList.toggle('next', n === i)); if (i >= gaps.length) { pads.remove(); const ok = !slips; answered(q, ok); if (ok) good(text); return done(ok); }
+        const want = B.bare(gaps[i].textContent), low = want.toLowerCase(), seen = new Set([low]), pool = gaps.slice(i + 1).map(g => g.textContent).concat(q.words.map(w => w.w).filter(w => B.bare(w).length > 2)).concat(['mercy', 'light', 'strength', 'heart', 'peace']).map(B.bare).filter(w => w && !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())).slice(0, 3);
+        pads.replaceChildren(...[want, ...pool].map(w => [Math.random(), w]).sort((a, b) => a[0] - b[0]).map(([, w]) => btn(w, e => { const b = e.currentTarget; if (w === want) { gaps[i].classList.add('got'); gaps[i].removeAttribute('aria-label'); ring(Math.min(i, 7)); buzz(10); i++; deal(); } else { slips++; bad(b); b.disabled = true; } })));
+      };
+      show(top, h('h2', {}, 'Fill in ' + q.v.ref), text, pads, foot); app.firstChild.classList.add('study'); return deal();
+    }
+    const opts = h('div.group.answers', {}, q.options.map(o => h('button.offer', { type: 'button', onclick: e => { const b = e.currentTarget, all = [...opts.children]; all.forEach((x, i) => { x.disabled = true; if (q.options[i].right) x.classList.add('right'); }); answered(q, o.right); if (o.right) good(b); else { b.classList.add('wrong'); bad(b); } done(o.right); } }, h('span', {}, o.label))));
+    show(top, h('h2', {}, q.type === 'ref' ? 'Where is this from?' : 'What does ' + q.v.ref + ' say?'), q.type === 'ref' ? h('p.verse.small', {}, q.v.text) : null, opts, foot); app.firstChild.classList.add('study');
+  }
+  function quizEnd(out) {
+    const was = B.known(S.days), first = test.count && !day(test.day).quiz; if (first) write(test.day, { quiz: { right: test.right, of: test.n, v: test.by, at: Date.now() } }); test.count = false;
+    const now = B.known(S.days), run = B.streak(S.days, today()), all = test.right === test.n, n = h('div.clock', {}, test.right + ' of ' + test.n), moved = first ? mine().filter(v => test.by[v.id] === 1 && B.level(now[v.id]) !== B.level(was[v.id])) : [];
+    show(h('div.space'), h('h1', {}, all ? 'Every one.' : test.right * 2 >= test.n ? 'Well kept.' : 'Keep at it.'), n, moved.length ? h('p', {}, moved.slice(0, 3).map(v => v.ref + ': ' + B.level(now[v.id]).toLowerCase()).join('. ') + '.') : h('p', {}, all ? 'You know these well.' : 'The ones you missed come back sooner.'), run > 1 ? h('p', {}, run + ' days of quizzes in a row.') : null,
+      btn('Done', out, 'wide big gold', 'check'), btn('Practise again', () => startQuiz(), 'wide plain', 'repeat')); ring(all ? 4 : 2, true); if (all) setTimeout(() => n.isConnected && gild(n, 26), 200);
+  }
+
+  function notesPart(s) {
+    const a = notesAll().filter(n => n.kind === s.id), list = h('div.cards'), when = n => name(n.day);
+    const paint = () => { const w = hunt.toLowerCase(), hit = a.filter(n => !w || [n.title, n.who, n.text].join(' ').toLowerCase().includes(w)); list.replaceChildren(...hit.map(n => h('button.scripture', { type: 'button', onclick: () => noteSheet(s, n) }, h('span.bar', {}, h('b', {}, n.title || (n.text || '').split('\n')[0] || 'Untitled'), h('small', {}, when(n))), n.title || (n.text || '').includes('\n') ? h('span.words-of', {}, n.title ? n.text : n.text.slice(n.text.indexOf('\n') + 1)) : null, n.who || (n.verses || []).length ? h('span.tags', {}, n.who ? h('span', {}, n.who) : null, (n.verses || []).slice(0, 4).map(v => h('span', {}, v.ref))) : null))); if (!hit.length && a.length) list.append(h('p.soft', {}, 'Nothing with those words.')); };
+    paint(); const own = (P().pads || []).some(x => x.id === s.id);
+    return [btn(s.id === 'church' ? 'New church note' : s.id === 'self' ? 'Write something' : 'New note', () => noteSheet(s), 'wide big gold', 'pen'),
+      a.length > 4 ? h('input', { type: 'text', id: 'f-hunt', placeholder: 'Search these notes', 'aria-label': 'Search these notes', value: hunt, autocomplete: 'off', oninput: e => { hunt = e.target.value.trim(); paint(); } }) : null,
+      a.length ? list : h('p.soft', {}, s.id === 'church' ? 'Write down what was preached. Mention a verse, like John 3:16, and its words appear.' : s.id === 'self' ? 'Anything on your mind. Only you see it, unless you ask the AI.' : 'Nothing here yet.'),
+      own && !a.length ? btn('Remove this section', () => { S.saveProfile({ pads: (P().pads || []).filter(x => x.id !== s.id) }); shelfOn = 'verses'; draw(true); }, 'wide plain', 'bin') : null];
+  }
+  function shelfSheet() {
+    const i = h('input.name', { type: 'text', id: 'f-shelf', maxLength: 24, placeholder: 'Dreams, Bible study…', 'aria-label': 'Name of the section', autocomplete: 'off', enterKeyHint: 'done' });
+    const add = () => { const n = i.value.trim(); if (!n) return i.focus(); const at = shelves().find(s => s.name.toLowerCase() === n.toLowerCase()), s = at || { id: 's' + id(), name: n }; if (!at) S.saveProfile({ pads: (P().pads || []).concat(s) }); shelfOn = s.id; closeSheet(); draw(true); };
+    openSheet('A new section', h('p', {}, 'Your own place for notes.'), h('form', { onsubmit: e => { e.preventDefault(); add(); } }, i), btn('Add it', add, 'wide big gold', 'plus'));
+  }
+  // Saves as you write, so nothing is lost if you close it mid-sentence.
+  function noteSheet(s, old) {
+    const k = old ? old.day : today(), nid = old ? old.id : id(), made = old ? old.at : Date.now(), church = s.id === 'church'; let found = old ? old.verses || [] : [], timer, turn = 0, gone = false, live = true, last = '';
+    const title = h('input.name', { type: 'text', id: 'f-title', maxLength: 120, placeholder: church ? 'What was it about?' : 'Title, if you like', 'aria-label': 'Title', autocomplete: 'off', value: old ? old.title || '' : '' });
+    const who = church ? h('input', { type: 'text', id: 'f-who', maxLength: 60, placeholder: 'Who preached?', 'aria-label': 'Who preached?', autocomplete: 'off', value: old ? old.who || '' : '' }) : null;
+    const text = h('textarea.page-of', { id: 'f-note', maxLength: 20000, placeholder: church ? 'Write as you listen. Type John 3:16 and its words appear below.' : 'Let it out.', 'aria-label': 'Your note', value: old ? old.text || '' : '' }), state = h('p.soft', { role: 'status' }, old ? 'Saved.' : 'Saves as you write.'), box = h('div.group');
+    const now = () => ({ id: nid, kind: s.id, title: title.value.trim(), who: who ? who.value.trim() : undefined, text: text.value.trimEnd(), verses: found, at: made });
+    last = JSON.stringify(now());
+    const put = () => { clearTimeout(timer); if (gone) return; const n = now(), j = JSON.stringify(n), empty = !n.title && !n.text && !n.who; if (j === last) return; last = j; onDay(k, 'pad', a => { const i = a.findIndex(x => x.id === nid); if (empty) return a.filter(x => x.id !== nid); if (i < 0) return a.concat(n); a[i] = n; return a; }); state.textContent = empty ? 'Saves as you write.' : 'Saved.'; };
+    const show = () => box.replaceChildren(...(found.length ? [h('span.label', {}, 'Verses in this note')] : []), ...found.map(v => h('blockquote', {}, v.text, h('cite', {}, v.ref + ', KJV'), mine().some(x => x.ref === v.ref) ? h('span.kept', {}, icon('check'), 'In your verses') : btn('Save to my verses', () => { keepVerse(v); show(); }, 'sm plain', 'plus'))));
+    const look = async () => { const t = ++turn, refs = B.scan(title.value + '\n' + text.value), got = (await Promise.all(refs.map(async r => { const a = await B.find(r).catch(() => null); return a && a.text ? { ref: a.ref, text: a.text } : found.find(f => f.ref === B.name(r)) || null; }))).filter(Boolean); if (t !== turn || !live) return; if (JSON.stringify(got) !== JSON.stringify(found)) { found = got; show(); put(); } };
+    const typed = () => { clearTimeout(timer); timer = setTimeout(() => { put(); look(); }, 450); }; title.oninput = text.oninput = typed; if (who) who.oninput = typed;
+    const hide = () => { if (document.hidden) put(); }; document.addEventListener('visibilitychange', hide); addEventListener('pagehide', put);
+    sheet.addEventListener('close', () => { put(); live = false; document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', put); if (!stage && !busy && tab === 'bible') draw(true); }, { once: true });
+    openSheet(church ? 'Church, ' + name(k, true) : s.name + ', ' + name(k, true), title, who, text, state, box, old ? btn('Delete this note', () => { const n = now(); gone = true; onDay(k, 'pad', a => a.filter(x => x.id !== nid)); closeSheet(); toast('Note deleted.', [['Undo', () => { onDay(k, 'pad', a => a.concat(n)); draw(true); }]], 9000); }, 'wide plain', 'bin') : null, h('div.stick', {}, btn('Done', () => { put(); closeSheet(); }, 'wide big gold', 'check')));
+    show(); look(); if (!old) text.focus();
   }
 
   /* ---------- You ---------- */
@@ -483,11 +587,11 @@
   function verseSheet() {
     const own = P().ownVerse || {}, t = h('textarea', { id: 'own-verse', rows: 4, maxLength: 500, placeholder: 'Write the verse you want to carry', 'aria-label': 'Your verse', value: own.text || '' }), w = h('input', { type: 'text', id: 'own-ref', maxLength: 60, placeholder: 'Where it is from', 'aria-label': 'Where it is from', value: own.ref || '' });
     const keep = v => { S.saveProfile({ ownVerse: v }); closeSheet(); draw(true); toast('Saved.'); };
-    openSheet('Your verse', h('p', {}, 'You finish this verse when you close each day. Leave it empty for a new one every week.'), t, w, btn('Save', () => keep(t.value.trim() ? { text: t.value.trim(), ref: w.value.trim() } : null), 'wide big gold'), own.text ? btn('Give me a new one each week', () => keep(null), 'wide plain') : null);
+    openSheet('Closing verse', h('p', {}, 'You finish this verse when you close each day. Leave it empty for a different one every day, from the verses you’ve saved.'), t, w, btn('Save', () => keep(t.value.trim() ? { text: t.value.trim(), ref: w.value.trim() } : null), 'wide big gold'), own.text ? btn('Give me a different one each day', () => keep(null), 'wide plain') : null);
   }
   function knowSheet() {
     const mem = P().memory || [], nw = h('input', { type: 'text', placeholder: 'Something it should know', 'aria-label': 'Something it should know', maxLength: 160, autocomplete: 'off', id: 'new-memory' }), put = a => { S.saveProfile({ memory: a }); redo(knowSheet); };
-    openSheet('What it knows about you', h('p', {}, 'It reads your days, tasks, journal and prayers by itself. Add anything else here.'),
+    openSheet('What it knows about you', h('p', {}, 'It reads your days, tasks, journal, notes, verses and prayers by itself. Add anything else here.'),
       mem.map((m, i) => h('div.line', {}, h('input', { type: 'text', value: m, maxLength: 160, 'aria-label': 'Edit', onchange: e => { const a = mem.slice(), v = e.target.value.trim(); v ? a[i] = v : a.splice(i, 1); put(a); } }), h('button.x', { type: 'button', 'aria-label': 'Remove', onclick: () => put(mem.filter((_, j) => j !== i)) }, icon('bin')))),
       h('form.line', { onsubmit: e => { e.preventDefault(); if (nw.value.trim()) put(mem.concat(nw.value.trim())); } }, nw, h('button.x', { type: 'submit', 'aria-label': 'Add' }, icon('plus'))),
       h('label.line', {}, 'Use AI', sw('ai', P().ai !== false, v => { S.saveProfile({ ai: v }); draw(true); })), h('label.line', {}, 'Offer to remember new things', sw('mem', P().remember !== false, v => S.saveProfile({ remember: v }))), h('p.soft', {}, SENDS));
@@ -495,7 +599,7 @@
   function dataSheet() {
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f) return; const text = await f.text(); openSheet('Restore this backup?', h('p', {}, 'It replaces everything here now.'), btn('Restore it', () => { try { S.restore(text); closeSheet(); go('today'); toast('Everything is back.'); } catch (x) { closeSheet(); toast('That is not a Rise backup.'); } }, 'wide big gold'), btn('Keep what I have', closeSheet, 'wide plain')); } });
     openSheet('Your data', btn('Save a backup', () => hand('rise-backup-' + today() + '.json', S.backup(), 'application/json'), 'wide plain', 'send'), btn('Restore a backup', () => file.click(), 'wide plain', 'copy'), file, S.demo ? null : btn('See a sample life', () => { closeSheet(); sample(); go('today'); }, 'wide plain', 'spark'),
-      btn('Erase everything', () => openSheet('Erase everything?', h('p', {}, 'Every day, task, prayer and painting. This cannot be undone. Save a backup first if you are not sure.'), btn('Keep it all', closeSheet, 'wide big gold'), btn('Erase it', () => { closeSheet(); setFocus(null); S.reset(); go('today'); }, 'wide red', 'bin')), 'wide red', 'bin'));
+      btn('Erase everything', () => openSheet('Erase everything?', h('p', {}, 'Every day, task, prayer, verse, note and painting. This cannot be undone. Save a backup first if you are not sure.'), btn('Keep it all', closeSheet, 'wide big gold'), btn('Erase it', () => { closeSheet(); setFocus(null); S.reset(); go('today'); }, 'wide red', 'bin')), 'wide red', 'bin'));
   }
   const STARTERS = ['Am I on the right path?', 'Where am I slipping?', 'What should I change this week?'];
   const askBox = (label, send) => { const t = h('textarea', { id: 'ask', rows: 1, maxLength: 2000, placeholder: label, 'aria-label': label, enterKeyHint: 'send', oninput: () => grow(), onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go1(); } } }), grow = () => { t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; }, go1 = () => { const v = t.value.trim(); if (v && send(v) !== false) { t.value = ''; grow(); } }; return h('form.askbox', { onsubmit: e => { e.preventDefault(); go1(); } }, t, h('button.x', { type: 'submit', 'aria-label': 'Ask' }, icon('up'))); };
@@ -504,13 +608,13 @@
     const row = (ic, title, sub, fn) => h('button.row', { type: 'button', onclick: fn }, icon(ic), h('span', {}, h('b', {}, title), h('small', {}, sub)), icon('right'));
     app.replaceChildren(h('section.board.page.you', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'), eloBar(lv, toNext(lv)),
       S.demo ? btn('Leave the sample', () => { S.leaveSample(); memo = null; sel = today(); go('today'); }, 'wide gold') : offerInstall() ? h('div.bar', {}, btn('Put Rise on my phone', install, 'big gold', 'down', { style: 'flex:1' }), h('button.x', { type: 'button', 'aria-label': 'I already have it', onclick: () => { have('no'); draw(true); } }, icon('x'))) : null,
-      h('div.asker', {}, h('h2', {}, 'Ask me anything.'), h('p', {}, 'I’ve read every day, note and prayer you’ve put here.'), askBox('What’s on your mind?', v => { enter('ask'); send(v); }), h('div.starters', {}, STARTERS.map(q => h('button', { type: 'button', onclick: () => { enter('ask'); send(q); } }, q, icon('right')))), chat.length ? btn('Open our conversation', () => enter('ask'), 'wide gold') : null),
-      h('div.rows', {}, row('repeat', 'What repeats', n ? many(n, 'task') : 'Nothing yet', repeatSheet), row('sun', 'Your verse', own.text ? own.ref || 'Your own' : 'A new one each week', verseSheet), row('spark', 'What it knows about you', P().ai === false ? 'AI is off' : mem ? many(mem, 'thing') + ' remembered' : 'Your days, and what you add', knowSheet),
+      h('div.asker', {}, h('h2', {}, 'Ask me anything.'), h('p', {}, 'I’ve read every day, note, verse and prayer you’ve put here.'), askBox('What’s on your mind?', v => { enter('ask'); send(v); }), h('div.starters', {}, STARTERS.map(q => h('button', { type: 'button', onclick: () => { enter('ask'); send(q); } }, q, icon('right')))), chat.length ? btn('Open our conversation', () => enter('ask'), 'wide gold') : null),
+      h('div.rows', {}, row('frame', 'Your gallery', many(seen() + 1, 'painting') + ' unveiled', () => go('gallery')), row('repeat', 'What repeats', n ? many(n, 'task') : 'Nothing yet', repeatSheet), row('book', 'Closing verse', own.text ? own.ref || 'Your own' : 'A different one each day', verseSheet), row('spark', 'What it knows about you', P().ai === false ? 'AI is off' : mem ? many(mem, 'thing') + ' remembered' : 'Your days, and what you add', knowSheet),
         S.account.on && !S.demo ? row('me', 'Account', h('span', { id: 'acct' }, acct()), accountSheet) : null, row('copy', 'Your data', 'Backup, restore, erase', dataSheet)), window.claude ? h('claude-share') : null));
   }
 
   /* ---------- Ask ---------- */
-  const SENDS = window.claude ? 'When you ask, Claude reads your days, tasks, journal, prayers and what it remembers.' : 'When you ask, your days, tasks, journal, prayers and what it remembers are sent to Meta’s AI to answer you. Meta says it doesn’t train on them.';
+  const SENDS = window.claude ? 'When you ask, Claude reads your days, tasks, journal, notes, saved verses, prayers and what it remembers.' : 'When you ask, your days, tasks, journal, notes, saved verses, prayers and what it remembers are sent to Meta’s AI to answer you. Meta says it doesn’t train on them.';
   let thinking = false, stuck = '';
   const chatNow = () => P().chat || [], keepChat = c => S.saveProfile({ chat: c.slice(-40) });
   function send(text) {
@@ -630,19 +734,20 @@
   function draw(same) {
     if (busy) return; if (!started() && !stage && S.account.signed && S.account.arrived) stage = 'choose'; const on = started(), whole = (!on && stage !== 'choose') || (stage && stage !== 'choose'); if (!sel || !on) sel = today();
     root.classList.toggle('full', !!whole); tabs.hidden = !on || !!whole; if (!same) scrollTo(0, 0);
-    if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && stage === 'forgot' ? forgotView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, verse: verseView, focus: focusView, done: doneView, ask: askView })[stage](); else ({ today: todayView, days: daysView, gallery: galleryView, you: youView })[tab]();
-    [...tabs.children].forEach(b => b.dataset.t && (b.dataset.t === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && stage === 'forgot' ? forgotView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, verse: verseView, focus: focusView, done: doneView, ask: askView, quiz: quizView })[stage](); else ({ today: todayView, days: daysView, bible: bibleView, gallery: galleryView, you: youView })[tab]();
+    [...tabs.children].forEach(b => b.dataset.t && (b.dataset.t === (tab === 'gallery' ? 'you' : tab) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     if (stage === 'pray' && !calm.matches) { vigil.src = 'gif/vigil-' + hung().id + '.gif'; vigil.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => vigil.classList.add('on'))); } else if (!vigil.hidden) { vigil.classList.remove('on'); setTimeout(() => { if (stage !== 'pray') vigil.hidden = true; }, 1600); }
     light();
   }
   const tabBtn = (t, l, i) => h('button', { type: 'button', 'data-t': t, onclick: () => { if (tab === t && !stage) { if (t === 'today' && sel !== today()) return visit(today()); return scrollTo({ top: 0, behavior: 'smooth' }); } month = null; go(t); } }, icon(i), l);
-  tabs.append(tabBtn('today', 'Today', 'sun'), tabBtn('days', 'Days', 'grid'), h('button.plus', { type: 'button', 'aria-label': 'Add a task', onclick: () => { if (tab !== 'today') go('today'); editor(); } }, icon('plus')), tabBtn('gallery', 'Gallery', 'frame'), tabBtn('you', 'You', 'me'));
+  tabs.append(tabBtn('today', 'Today', 'sun'), tabBtn('days', 'Days', 'grid'), h('button.plus', { type: 'button', 'aria-label': 'Add a task', onclick: () => { if (tab !== 'today') go('today'); editor(); } }, icon('plus')), tabBtn('bible', 'Bible', 'book'), tabBtn('you', 'You', 'me'));
 
   // A sample life: nine good days, yesterday missed, and today still dark.
   function sample() {
     const t = R.dayKey(new Date()), start = R.addDays(t, -13), days = {}, H = [['Read', 'mind', 20, 'pages'], ['Run', 'body', 5, 'km'], ['Deep work', 'mind', 60, 'min'], ['Cook one meal at home', 'food', 0, '']].map(([text, area, target, unit], i) => ({ id: 'h' + i, text, area, target, unit, days: [0, 1, 2, 3, 4, 5, 6], from: start }));
     for (let i = 13; i >= 1; i--) { const bad = [1, 5, 9, 12].includes(i); days[R.addDays(t, -i)] = { updatedAt: 1, prayed: !bad || i === 5, closed: true, tasks: H.map((x, j) => ({ id: x.id + '.' + i, hid: x.id, text: x.text, area: x.area, target: x.target, unit: x.unit, progress: bad ? (i === 5 && j === 1 ? .6 : 0) : (i + j) % 4 ? 1 : .5 })) }; }
-    memo = null; S.openSample({ v: 2, start, seen: 0, remember: true, updatedAt: 1, habits: H, memory: ['Mornings are when I run best.', 'Working toward: run 10 km without stopping', 'Working toward: finish one book a month'], prayers: [{ id: 'a', text: 'My family' }, { id: 'b', text: 'Patience' }], goals: {} }, days); sel = t;
+    const say = D.VERSES, sv = (i, n) => ({ id: 'v' + i, ref: say[n][0], text: say[n][1], at: i }); Object.assign(days[R.addDays(t, -6)], { verses: [sv(1, 4), sv(2, 2)] }); Object.assign(days[R.addDays(t, -3)], { verses: [sv(3, 5)], quiz: { right: 4, of: 5, v: { v1: 1, v2: 1, v3: 0 } }, pad: [{ id: 'p1', kind: 'church', title: 'Faithful in little', who: '', text: 'Small things done daily are not small. ' + say[5][0], verses: [{ ref: say[5][0], text: say[5][1] }], at: 2 }] });
+    memo = null; S.openSample({ v: 2, start, seen: 0, remember: true, updatedAt: 1, habits: H, ownVerse: null, memory: ['Mornings are when I run best.', 'Working toward: run 10 km without stopping', 'Working toward: finish one book a month'], prayers: [{ id: 'a', text: 'My family' }, { id: 'b', text: 'Patience' }], goals: {} }, days); sel = t;
   }
 
   // Days saved by the first version keep working.
