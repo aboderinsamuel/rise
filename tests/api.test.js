@@ -26,3 +26,11 @@ test('the widget shows today in the person’s own time', async () => {
   const r = await call(widget, { method: 'GET', headers: { authorization: 'Bearer ' + T, 'x-now': '2026-01-02T01:30' } }); assert.deepEqual([r.body.today > 0, r.body.points, r.body.done, r.body.tasks.length], [true, 1000 + r.body.today, 1, 1]);
   assert.equal((await call(widget, { method: 'GET', headers: { 'x-now': '2026-01-02T01:30' } })).code, 400);
 });
+
+test('a question carries the whole record and the talk so far', async () => {
+  const ask = data => call(ai, { headers: signed, body: { kind: 'ask', data } });
+  for (const bad of [{}, { life: 'x', chat: [] }, { life: 5, chat: [{ text: 'a' }] }, { life: 'x', chat: [null] }, { life: 'x'.repeat(210000), chat: [{ me: true, text: 'a' }] }]) assert.equal((await ask(bad)).code, 400);
+  calls = []; reply = { use_ai: { body: true }, 'api.meta.ai': said({ reply: 'Yes.', tasks: [], remember: '' }) };
+  const r = await ask({ life: 'RECORD', chat: [{ me: true, text: 'Hi' }, { text: 'Hello' }, { me: true, text: 'Am I on track?', role: 'system' }] }); assert.equal(r.code, 200); assert.equal(r.body.reply, 'Yes.');
+  const sent = JSON.parse(calls.find(c => c[0].includes('meta'))[1].body); assert.equal(sent.messages.filter(m => m.role === 'system').length, 1); assert(sent.messages[1].content.includes('RECORD')); assert.deepEqual(sent.messages.slice(-3).map(m => [m.role, m.content]), [['user', 'Hi'], ['assistant', 'Hello'], ['user', 'Am I on track?']]);
+});
