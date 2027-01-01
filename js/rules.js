@@ -31,6 +31,21 @@
     return { good, rank, recent: run.reduce((a, b) => a + b, 0) };
   }
 
+  /* ---- Elo: a day is worth up to 100, and 100 is a level ---- */
+  const BASE = 1000, LEVEL = 100, SLIP = 20;
+  // Prayer 20, the work 60 however many tasks it is split into, all of it 10 more, closing the day 10.
+  function worth(day) {
+    if (!day) return 0; const sh = share(day), any = day.prayed || sh > 0;
+    return (day.prayed ? 20 : 0) + Math.round(60 * sh) + (sh > 1 - 1e-9 ? 10 : 0) + (day.closed && any ? 10 : 0);
+  }
+  // An empty day costs a little. Points can fall, a level never does.
+  function climb(days, start, today) {
+    let points = BASE, peak = BASE;
+    for (let k = start; k <= today; k = addDays(k, 1)) { const w = worth(days[k]); points = Math.max(BASE, points + (w || k === today ? w : -SLIP)); peak = Math.max(peak, points); }
+    const level = 1 + Math.floor((peak - BASE) / LEVEL), floor = BASE + (level - 1) * LEVEL;
+    return { points, level, today: worth(days[today]), into: Math.max(0, points - floor) / LEVEL, next: floor + LEVEL - points };
+  }
+
   // How far off the next painting is, in words and never in numbers.
   function nearness(s, rank) {
     const next = D.RANKS[rank + 1];
@@ -157,6 +172,6 @@
     return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
   }
 
-  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, standing, nearness, missed, verseFor, areaOf, minutes, tooMuch, readNote };
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, worth, climb, standing, nearness, missed, verseFor, areaOf, minutes, tooMuch, readNote };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
 })(typeof self !== 'undefined' ? self : this);

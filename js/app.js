@@ -74,6 +74,7 @@
   const full = k => Object.assign({}, day(k), { tasks: list(k) }), good = k => R.isGood(S.days[k], rule());
   const place = () => R.standing(S.days, P().start, today(), rule()), seen = () => Math.min(D.RANKS.length - 1, P().seen || 0);
   const hung = () => D.RANKS[P().hung != null && P().hung <= seen() ? P().hung : seen()];
+  const climb = () => R.climb(S.days, P().start, today());
   const hour = () => new Date().getHours(), night = () => S.demo || hour() >= 18 || hour() < (P().turn == null ? 3 : P().turn);
   const name = (k, short) => { const n = R.between(today(), k); return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : n === 1 ? 'Tomorrow' : R.toDate(k).toLocaleDateString('en-GB', short ? { weekday: 'short', day: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' }); };
 
@@ -128,10 +129,37 @@
     if (!d.prayed) return R.missed(S.days, P().start, R.addDays(k, -1), rule()) && k > P().start ? 'Yesterday slipped. Today doesn’t have to.' : 'Wake up. Pray. Rise.';
     return !n ? 'What will today be?' : sh >= 1 ? 'You kept your word.' : sh > .5 ? 'Almost there. Finish it.' : sh > 0 ? 'The light is coming in.' : 'You prayed. Now build.';
   }
+  /* ---------- Elo ---------- */
+  let last = null;
+  function elo() {
+    const c = climb(), el = parts.elo, w = R.worth(S.days[sel]), was = last; last = { k: sel, w, level: c.level };
+    el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), h('span.up', {}, sel > today() ? '' : (w ? '+' + w : sel < today() && sel >= P().start ? '−20' : '+0') + (sel === today() ? ' today' : '')), h('i'));
+    el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo. How it works.');
+    if (was && was.k === sel && w > was.w) { const f = h('div.gain', { 'aria-hidden': 'true' }, '+' + (w - was.w)); document.body.append(f); setTimeout(() => f.remove(), 1300); }
+    if (P().level == null) { if (!S.demo) S.saveProfile({ level: c.level }); } else if (c.level > P().level) { S.saveProfile({ level: c.level }); setTimeout(() => cheer(c.level), 350); }
+  }
+  // A new level crosses the screen without stopping you.
+  function cheer(level) { if (busy) return; document.querySelectorAll('.cheer').forEach(x => x.remove()); const el = h('div.cheer', { role: 'status' }, h('span', {}, 'Level'), h('b', {}, String(level))); document.body.append(el); ring(3, true); buzz([20, 50, 20, 50, 60]); gild(el.lastChild, 36); setTimeout(() => el.remove(), 2300); }
+  function eloSheet() {
+    const c = climb(), row = (n, w) => h('div.line', {}, h('span', {}, w), h('b', {}, n));
+    openSheet('Level ' + c.level, h('p', {}, c.next + ' more Elo to level ' + (c.level + 1) + '. A perfect day is worth 100, and 100 is a level.'), h('div.set', {}, row('+20', 'You prayed'), row('up to +60', 'Your tasks, shared out evenly'), row('+10', 'You did all of them'), row('+10', 'You closed the day'), row('−20', 'A day with nothing in it')), h('p.soft', {}, 'Elo can fall. Your level never does.'), btn('Back to work', closeSheet, 'wide gold'));
+  }
+  // What is left shows on the app's icon.
+  function badge() { if (!navigator.setAppBadge || S.demo) return; const d = started() && full(today()), n = !d || d.closed ? 0 : d.tasks.filter(t => !(t.progress >= 1)).length + (d.prayed ? 0 : 1); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
+  // One line is enough: "Run 5 km every Monday".
+  function quick(raw) {
+    const p = R.parseTask(raw); if (!p.text) return false; const item = { text: p.text, area: p.area, target: p.target, unit: p.unit }; let hid;
+    if (p.days.length) { hid = 'h' + id(); S.saveProfile({ habits: (P().habits || []).concat(Object.assign({ id: hid, days: p.days, from: sel }, item)) }); }
+    edit(sel, ts => { if (!hid || p.days.includes(R.toDate(sel).getDay())) { const i = ts.findIndex(t => hid && t.hid === hid); if (i < 0) ts.push(Object.assign({ id: id(), hid, progress: 0 }, item)); } });
+    ring(0); buzz(10); refresh(); if (hid && !p.days.includes(R.toDate(sel).getDay())) toast(p.text + ' is set for its days.');
+    const w = sel >= today() && R.tooMuch(list(sel), S.days, sel); if (w) toast(w); return true;
+  }
   let parts = null;
   function todayView() {
-    const T = parts = { bar: h('div'), title: h('h1'), week: h('div.week'), cta: h('div'), cards: h('div.cards'), end: h('div') }; cards = new Map();
-    app.replaceChildren(h('header.hero', {}, T.bar, T.title), h('section.board', {}, T.week, T.cta, T.cards, T.end)); fill(true);
+    const T = parts = { bar: h('div'), title: h('h1'), elo: h('button.elo', { type: 'button', onclick: eloSheet }), week: h('div.week'), cta: h('div'), cards: h('div.cards'), add: null, end: h('div') }; cards = new Map();
+    const box = h('input', { type: 'text', id: 'quick', placeholder: 'Add a task, like Run 5 km', maxLength: 90, autocomplete: 'off', enterKeyHint: 'done', 'aria-label': 'Add a task' });
+    T.add = h('form.quick', { onsubmit: e => { e.preventDefault(); if (!quick(box.value)) return box.focus(); box.value = ''; } }, box, h('button.x', { type: 'submit', 'aria-label': 'Add it' }, icon('plus')));
+    app.replaceChildren(h('header.hero', {}, T.bar, h('div.foot', {}, T.title, T.elo)), h('section.board', {}, T.week, T.cta, T.cards, T.add, T.end)); fill(true);
   }
   function fill(first) {
     const T = parts, k = sel, t = today(), d = full(k), wd = (R.toDate(k).getDay() + 6) % 7, mon = R.addDays(k, -wd);
@@ -139,6 +167,7 @@
       h('button.glass', { type: 'button', 'aria-label': 'Journal for this day', onclick: journal }, icon('pen'), day(k).note || (day(k).notes || []).length ? 'Journal' : ''));
     [...T.bar.childNodes].forEach(n => { if (n.nodeType === 3) n.remove(); });
     const line = headline(k); if (T.title.textContent !== line) T.title.textContent = line;
+    elo(); badge();
     T.week.replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map(i => { const x = R.addDays(mon, i), f = full(x), sh = R.share(f), g = good(x); return h('button', { type: 'button', class: g ? 'good' : sh || f.prayed ? 'some' : '', style: '--p:' + Math.round(sh * 88 + (f.prayed ? 12 : 0)) + '%', 'aria-pressed': String(x === k), 'aria-label': name(x), onclick: () => visit(x) }, 'MTWTFSS'[i], h('i', {}, String(R.toDate(x).getDate()))); }));
     const f = focus(), cta = [];
     if (f) cta.push(btn('Back to ' + f.text, () => enter('focus'), 'wide gold', 'play'));
@@ -147,15 +176,16 @@
     const live = new Set(d.tasks.map(x => x.id)); for (const [i, c] of cards) if (!live.has(i)) { c.remove(); cards.delete(i); }
     d.tasks.forEach((x, i) => { let c = cards.get(x.id); if (!c) { c = card(x); if (!first) c.classList.add('new'); cards.set(x.id, c); } c.update(x); if (T.cards.children[i] !== c) T.cards.insertBefore(c, T.cards.children[i] || null); });
     const n = d.tasks.length, end = []; T.cards.hidden = !n;
-    if (!n) end.push(h('div.empty', {}, h('h2', {}, k < t ? 'Nothing written here.' : 'A blank wall. Put something on it.'), btn('Add a task', () => editor(), 'gold', 'plus')));
-    else end.push(h('div.two', {}, btn('Add', () => editor(), '', 'plus'), btn('How did it go?', journal, 'plain', 'pen')));
-    if (k <= t && n && !d.closed && (night() || R.share(d) >= 1 || k < t) && d.prayed) end.push(btn('Close the day', () => enter('verse'), 'wide big red', 'moon'));
+    if (!n) end.push(h('div.empty', {}, h('h2', {}, k < t ? 'Nothing written here.' : 'A blank wall. Put something on it.'), btn('Show me ideas', () => editor(), 'gold', 'spark')));
+    else end.push(h('div.two', {}, btn('Ideas', () => editor(), 'plain', 'spark'), btn('How did it go?', journal, 'plain', 'pen')));
+    if (k <= t && n && !d.closed && (night() || (R.share(d) >= 1 && d.prayed) || k < t)) end.push(btn('Close the day', () => enter('verse'), 'wide big red', 'moon'));
     if (k === t && d.closed) end.push(btn('Plan tomorrow', () => visit(R.addDays(t, 1)), 'wide gold', 'right'));
     T.end.replaceChildren(...end); T.end.className = 'group'; light();
   }
   function visit(k) { sel = k; tab = 'today'; stage = null; draw(); }
   function amen(el) {
     write(sel, { prayed: true, prayedAt: Date.now() }); ring(2, true); buzz([15, 50, 30]); if (el && el.isConnected) gild(el, 22); stage = null; draw(); rise();
+    if (canPush() && Notification.permission !== 'denied' && !P().nudges && !P().asked) { S.saveProfile({ asked: true }); setTimeout(() => toast('Want a nudge to pray each morning?', [['Yes', () => remind(true)], ['No', null]], 12000), 1500); }
   }
 
   /* ---------- Sheets ---------- */
@@ -211,17 +241,17 @@
     };
     const shelf = h('div.chips');
     const ideas = () => { if (task) return; const have = new Set(list(k).map(t => t.text)); const src = asked || (chosen ? D.IDEAS[v.area] : D.AREAS.map(a => D.IDEAS[a][idea % 6]).concat(D.AREAS.map(a => D.IDEAS[a][(idea + 1) % 6]))).map(text => ({ text }));
-      shelf.replaceChildren(chip(AI.awake ? 'Ask Claude' : 'More', null, async e => { idea += 2; if (!AI.awake) return ideas(); const b = e.currentTarget; b.disabled = true; b.lastChild.textContent = 'Thinking…'; asked = await AI.suggest(k, [...have]); if (!asked) toast(AI.trouble || 'No answer just now. Here are others.'); if (shelf.isConnected) ideas(); }, 'spark'),
+      shelf.replaceChildren(chip(AI.awake ? 'Ideas for me' : 'More', null, async e => { idea += 2; if (!AI.awake) return ideas(); const b = e.currentTarget; b.disabled = true; b.lastChild.textContent = 'Thinking…'; asked = await AI.suggest(k, [...have]); if (!asked) toast(AI.trouble || 'No answer just now. Here are others.'); if (shelf.isConnected) ideas(); }, 'spark'),
         ...src.filter(s => !have.has(R.parseTask(s.text).text)).map(s => chip(s.text, null, e => { const p = R.parseTask(s.text); edit(k, ts => { ts.push({ id: id(), text: p.text, area: s.area || D.AREAS.find(a => D.IDEAS[a].includes(s.text)) || p.area, target: p.target, unit: p.unit, progress: 0 }); }); e.currentTarget.remove(); ring(1); buzz(12); toast('Added: ' + p.text); refresh(); }, 'plus'))); };
     const move = by => { edit(k, ts => { const i = ts.findIndex(t => t.id === task.id), j = i + by; if (j >= 0 && j < ts.length) ts.splice(j, 0, ts.splice(i, 1)[0]); }); refresh(); buzz(8); };
     const other = R.addDays(k, 1), send = copy => { const item = { text: task.text, area: task.area, target: task.target, unit: task.unit }; if (!copy) remove(k, task, true); edit(other, ts => { ts.push(Object.assign({ id: id(), progress: 0 }, item)); }); closeSheet(); refresh(); toast((copy ? 'Copied to ' : 'Moved to ') + name(other).toLowerCase().replace(/^(\w)/, c => R.between(today(), other) === 0 || R.between(today(), other) === 1 ? c : c.toUpperCase()) + '.', [['See it', () => visit(other)]]); };
     const doneSoFar = task && task.target ? h('div.group', {}, h('span.label', {}, 'Done so far'), (() => { const i = h('input', { type: 'number', id: 'f-done', inputMode: 'decimal', min: 0, step: 'any', 'aria-label': 'Done so far', value: num((task.progress || 0) * task.target) }), go = () => setProgress(k, task.id, (+i.value || 0) / (v.target || task.target), null); i.onchange = go; return h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => { i.value = Math.max(0, +i.value - stepOf(task)); go(); } }, icon('minus')), i, h('button', { type: 'button', 'aria-label': 'More', onclick: () => { i.value = +i.value + stepOf(task); go(); } }, icon('plus'))); })()) : null;
     openSheet(task ? 'Change it' : k === today() ? 'What will you do?' : 'For ' + name(k, true), h('form', { onsubmit: e => { e.preventDefault(); save(); } }, what), areas,
       task ? null : h('div.group', {}, h('span.label', {}, 'Tap to add'), shelf), doneSoFar,
-      h('div.group', {}, h('span.label', {}, 'How much'), h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => bump(-1) }, icon('minus')), amount, h('button', { type: 'button', 'aria-label': 'More', onclick: () => bump(1) }, icon('plus'))), h('div.chips', {}, units), custom),
-      h('div.group', {}, h('div.bar', {}, h('span.label', {}, 'Repeat on'), every), week),
-      task ? [btn('Save', () => save(), 'wide big gold'), h('div.two', {}, btn('Move up', () => move(-1), 'sm plain', 'up'), btn('Move down', () => move(1), 'sm plain', 'down'), btn('Send to next day', () => send(false), 'sm plain', 'right'), btn('Copy to next day', () => send(true), 'sm plain', 'copy')), btn('Remove', () => { closeSheet(); remove(k, task); }, 'wide red', 'bin')]
-        : [btn('Add it', () => save(), 'wide big gold', 'plus'), btn('Add and write another', () => save(true), 'wide sm plain')]);
+      h('details.more', { open: !!task }, h('summary', {}, 'Amount and repeat'), h('div.group', {}, h('span.label', {}, 'How much'), h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => bump(-1) }, icon('minus')), amount, h('button', { type: 'button', 'aria-label': 'More', onclick: () => bump(1) }, icon('plus'))), h('div.chips', {}, units), custom),
+      h('div.group', {}, h('div.bar', {}, h('span.label', {}, 'Repeat on'), every), week)),
+      task ? [h('div.two', {}, btn('Move up', () => move(-1), 'sm plain', 'up'), btn('Move down', () => move(1), 'sm plain', 'down'), btn('Send to next day', () => send(false), 'sm plain', 'right'), btn('Copy to next day', () => send(true), 'sm plain', 'copy')), btn('Remove', () => { closeSheet(); remove(k, task); }, 'wide red', 'bin'), h('div.stick', {}, btn('Save', () => save(), 'wide big gold'))]
+        : h('div.stick', {}, h('div.two', {}, btn('Add another', () => save(true), 'plain'), btn('Add it', () => save(), 'gold', 'plus'))));
     tint(); ideas(); if (!task && matchMedia('(min-width: 900px)').matches) what.focus();
   }
   function endHabit(hid, from, quietly) {
@@ -237,7 +267,7 @@
     setTimeout(() => toast('Removed ' + task.text, task.hid ? [['Every time', () => { endHabit(task.hid, k); toast('It will not come back.', [undo]); }], undo] : [undo], 9000), 260);
   }
 
-  // The day's journal. Claude, or the plain reader, can turn it into ticks.
+  // The day's journal. The AI, or the plain reader, can turn it into ticks.
   function journal() {
     const k = sel, box = h('textarea', { id: 'f-journal', rows: 5, maxLength: 4000, placeholder: 'Ran 3 of 5 km, read 10 pages, skipped the gym…', 'aria-label': 'Journal', value: day(k).note != null ? day(k).note : (day(k).notes || []).join('\n') });
     const keep = () => write(k, { note: box.value.trim(), notes: [] });
@@ -284,7 +314,15 @@
     };
     show(xBtn(), h('div.space'), h('p', { style: 'font-weight:700' }, v.ref), text, pads, end, aloud); deal();
   }
-  async function closeDay() { write(sel, { closed: true, closedAt: Date.now() }); buzz([20, 60, 20]); stage = null; draw(); if (place().rank > seen()) { await sleep(1500); rise(); } else if (good(sel)) { ring(0, true); toast('Another tile of the painting is yours.', [['See it', () => go('days')]]); } }
+  async function closeDay() { write(sel, { closed: true, closedAt: Date.now() }); buzz([20, 60, 20]); if (place().rank > seen()) { stage = null; draw(); await sleep(1500); return rise(); } enter('done'); }
+  // The day's reward, then straight to tomorrow.
+  function doneView() {
+    const c = climb(), w = R.worth(S.days[sel]), n = h('div.clock', {}, '+0'), bar = h('div.elo.wide', { style: '--p:0' }, h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), h('span.up', {}, c.next + ' to go'), h('i')), now = sel === today();
+    show(h('div.space'), h('h1', {}, good(sel) ? 'A good day.' : w ? 'It counts.' : 'Tomorrow is new.'), n, bar, h('p', {}, good(sel) ? 'Another tile of your painting is yours.' : 'You told the truth about it. That is how you rise.'),
+      now ? btn('Plan tomorrow', () => visit(R.addDays(today(), 1)), 'wide big gold', 'right') : btn('Back to today', () => visit(today()), 'wide big gold'), btn(now ? 'Rest' : 'See my month', () => now ? visit(today()) : go('days'), 'wide plain'));
+    const at = Date.now(), run = () => { if (!n.isConnected) return; const p = calm.matches ? 1 : Math.min(1, (Date.now() - at) / 900); n.textContent = '+' + Math.round(w * p); if (p < 1) requestAnimationFrame(run); else if (w) gild(n, 20); }; setTimeout(() => { bar.style.setProperty('--p', c.into); run(); }, 250); ring(2, true);
+    if (P().level != null && c.level > P().level) { S.saveProfile({ level: c.level }); setTimeout(() => cheer(c.level), 1300); }
+  }
 
   /* ---------- Focus timer: it survives closing the app ---------- */
   const FK = 'rise.focus'; let memo = null;
@@ -341,7 +379,7 @@
     const all = R.harvest(S.days, m + '-01', m + '-31', rule()), tile = (n, w, a) => h('div', { class: 'a-' + a }, h('b', {}, n), h('span', {}, w)), big = a => a.unit === 'min' && a.total >= 60 ? [num(a.total / 60), 'hours of work'] : [num(a.total), a.unit === 'min' ? 'minutes of work' : a.unit];
     const tiles = [all.prayers && tile(String(all.prayers), all.prayers === 1 ? 'day begun in prayer' : 'days begun in prayer', 'spirit'), all.done && tile(String(all.done), all.done === 1 ? 'promise kept' : 'promises kept', 'food'), ...all.amounts.slice(0, 6).map(a => tile(...big(a), a.area))].filter(Boolean);
     app.replaceChildren(h('section.board.page', {}, h('div.bar', {}, h('h1', {}, R.toDate(first).toLocaleDateString('en-GB', { month: 'long' })), h('div.btns', {}, h('button.x', { type: 'button', 'aria-label': 'Earlier month', onclick: () => shift(-1) }, icon('left')), h('button.x', { type: 'button', 'aria-label': 'Later month', onclick: () => shift(1) }, icon('right')))),
-      h('p.soft', {}, 'Every good day paints a tile. Tap any day to open or change it.'), h('div.month', { style: '--lift:' + Math.min(1.7, hung().lift || 1.1) }, cells), h('h2', {}, 'What it has given you'), tiles.length ? h('div.yield', {}, tiles) : h('div.empty', {}, h('p', {}, 'Finish something and it adds up here.'), btn('Go to today', () => visit(t), 'gold'))));
+      h('p.soft', {}, 'Every good day paints a tile. Tap a day to open it.'), h('div.month', { style: '--lift:' + Math.min(1.7, hung().lift || 1.1) }, cells), h('h2', {}, 'What it has given you'), tiles.length ? h('div.yield', {}, tiles) : h('div.empty', {}, h('p', {}, 'Finish something and it adds up here.'), btn('Go to today', () => visit(t), 'gold'))));
   }
 
   /* ---------- Gallery ---------- */
@@ -359,27 +397,26 @@
 
   /* ---------- You ---------- */
   const GOALS = { spirit: 'Closer to God, how?', mind: 'What do you want to master?', body: 'How strong, how rested?', food: 'What needs to change?' };
+  const openSets = new Set();
   function youView() {
-    const p = P(), sw = (k, on, fn) => h('input.switch', { type: 'checkbox', id: 'sw-' + k, checked: on, onchange: e => fn(e.target.checked) }), line = (label, control) => h('label.line', {}, label, control);
+    const p = P(), sw = (k, on, fn) => h('input.switch', { type: 'checkbox', id: 'sw-' + k, checked: on, onchange: e => fn(e.target.checked) }), line = (label, control) => h('label.line', {}, label, control), lv = climb();
     const seg = (opts, val, fn) => { const bs = opts.map(([v, l]) => chip(l, v === val, e => { press(bs, e.currentTarget); fn(v); })); return h('div.seg', {}, bs); };
     const rowList = (items, ph, change, addFn, extra) => { const nw = h('input', { type: 'text', placeholder: ph, 'aria-label': ph, maxLength: 160, autocomplete: 'off', id: 'new-' + ph.length }); return [items.map((m, i) => h('div.line', {}, h('input', { type: 'text', value: typeof m === 'string' ? m : m.text, maxLength: 160, 'aria-label': 'Edit', onchange: e => change(i, e.target.value.trim()) }), extra && extra(m, i), h('button.x', { type: 'button', 'aria-label': 'Remove', onclick: () => change(i, '') }, icon('bin')))), h('form.line', { onsubmit: e => { e.preventDefault(); if (nw.value.trim()) addFn(nw.value.trim()); } }, nw, h('button.x', { type: 'submit', 'aria-label': 'Add' }, icon('plus')))]; };
     const mem = p.memory || [], pray = p.prayers || [], habits = (p.habits || []).filter(x => !x.until || x.until >= today()), own = p.ownVerse || {};
     const ownT = h('textarea', { id: 'own-verse', rows: 2, maxLength: 500, placeholder: 'Leave empty to be given a new one each week', 'aria-label': 'Your verse', value: own.text || '' }), ownR = h('input', { type: 'text', id: 'own-ref', maxLength: 60, placeholder: 'Where it is from', 'aria-label': 'Where it is from', value: own.ref || '' }), keepV = () => { S.saveProfile({ ownVerse: ownT.value.trim() ? { text: ownT.value.trim(), ref: ownR.value.trim() } : null }); toast('Saved.'); }; ownT.onchange = ownR.onchange = keepV;
-    const time = h('input', { type: 'time', id: 'remind', value: p.remind || '06:30', 'aria-label': 'Reminder time', style: 'max-width:150px' }), key = h('input', { type: 'password', id: 'api-key', placeholder: AI.key ? 'A key is saved on this phone' : 'Claude API key', autocomplete: 'off', 'aria-label': 'Claude API key' });
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f) return; const text = await f.text(); openSheet('Restore this backup?', h('p', {}, 'It replaces everything here now.'), btn('Restore it', () => { try { S.restore(text); closeSheet(); go('today'); toast('Everything is back.'); } catch (x) { closeSheet(); toast('That is not a Rise backup.'); } }, 'wide big gold'), btn('Keep what I have', closeSheet, 'wide plain')); } });
-    const st = standalone(), set = (title, ...k) => [h('h2', {}, title), h('div.set', {}, k)];
-    app.replaceChildren(h('section.board.page', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'),
+    const st = standalone(), set = (title, ...k) => h('details.set', { open: openSets.has(title), ontoggle: e => { e.target.open ? openSets.add(title) : openSets.delete(title); } }, h('summary', {}, title), k);
+    app.replaceChildren(h('section.board.page', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'), h('button.elo.wide', { type: 'button', style: '--p:' + lv.into, onclick: eloSheet }, h('b', {}, 'Level ' + lv.level), h('span', {}, lv.points.toLocaleString('en-GB') + ' Elo'), h('span.up', {}, lv.next + ' to go'), h('i')),
       S.demo ? btn('Leave the sample', () => { S.leaveSample(); memo = null; sel = today(); go('today'); }, 'wide gold') : !st && !window.claude ? btn('Put Rise on my phone', install, 'wide big gold', 'down') : null,
       S.account.on && !S.demo ? accountSet() : null,
+      S.demo ? null : set('Nudges', nudgeSet()), S.account.signed ? set('Home screen widget', h('p.soft', {}, 'Your level and today’s tasks, without opening the app.'), btn('Set it up', widgetSheet, 'gold')) : null,
       set('What repeats', habits.length ? habits.map(x => h('div.line', {}, h('button.chip', { type: 'button', style: 'flex:1', onclick: () => { const t = list(today()).find(y => y.hid === x.id); sel = today(); editor(t || Object.assign({}, x, { hid: x.id, id: x.id + '.' + sel, progress: 0 })); } }, icon('repeat'), x.text + (x.target ? ', ' + num(x.target) + ' ' + x.unit : '')), h('button.x', { type: 'button', 'aria-label': 'Stop repeating ' + x.text, onclick: () => { const was = P().habits; endHabit(x.id, today()); edit(today(), ts => ts.filter(y => y.hid !== x.id || y.progress > 0)); draw(true); toast(x.text + ' stopped.', [['Undo', () => { S.saveProfile({ habits: was }); draw(true); }]]); } }, icon('bin')))) : h('p.soft', {}, 'Nothing yet. Add a task and choose its days.')),
       set('Your prayers', rowList(pray, 'Someone or something', (i, v) => { const a = pray.slice(); v ? a[i] = Object.assign({}, a[i], { text: v }) : a.splice(i, 1); S.saveProfile({ prayers: a }); draw(true); }, v => { S.saveProfile({ prayers: pray.concat({ id: id(), text: v }) }); draw(true); }, (m, i) => chip('Answered', m.answered, e => { const a = pray.slice(); a[i] = Object.assign({}, m, { answered: !m.answered }); S.saveProfile({ prayers: a }); if (!m.answered) { ring(2, true); gild(e.currentTarget, 20); } draw(true); }))),
       set('Your verse', ownT, ownR),
       set('What you are working toward', D.AREAS.map(a => h('label.group', {}, h('span.label', {}, AREA[a]), h('input', { type: 'text', id: 'goal-' + a, value: (p.goals || {})[a] || '', placeholder: GOALS[a], maxLength: 160, autocomplete: 'off', onchange: e => S.saveProfile({ goals: Object.assign({}, P().goals, { [a]: e.target.value.trim() }) }) })))),
       set('Your rules', h('span.label', {}, 'A good day is prayer, and'), seg([['most', 'Most of it'], ['all', 'All of it'], ['one', 'One thing']], rule(), v => S.saveProfile({ rule: v })), h('span.label', {}, 'My day ends at'), seg([[0, 'Midnight'], [2, '2 am'], [3, '3 am'], [5, '5 am']], p.turn == null ? 3 : p.turn, v => { S.saveProfile({ turn: v }); sel = today(); }), line('Sound', sw('sound', p.sound !== false, v => { S.saveProfile({ sound: v }); if (v) ring(2); })), line('Vibration', sw('buzz', p.haptics !== false, v => { S.saveProfile({ haptics: v }); buzz(30); }))),
-      set('Wake me to pray', h('p.soft', {}, 'Adds a daily alarm to your phone’s calendar.'), h('div.bar', {}, time, btn('Add it', () => { S.saveProfile({ remind: time.value }); hand('rise.ics', calendar(time.value), 'text/calendar'); }, 'sm gold'))),
-      set('The AI', line('Use memory, and ask before adding to it', sw('mem', p.remember !== false, v => S.saveProfile({ remember: v }))), rowList(mem, 'Something it should know', (i, v) => { const a = mem.slice(); v ? a[i] = v : a.splice(i, 1); S.saveProfile({ memory: a }); draw(true); }, v => { S.saveProfile({ memory: mem.concat(v) }); draw(true); }),
-        window.claude ? null : [h('p.soft', {}, 'Rise reads your notes by itself. For smarter ideas and replies, add your own Claude API key. It stays on this phone and is billed to you.'), h('div.bar', {}, key, btn(AI.key ? 'Replace' : 'Save', () => { if (key.value.trim()) { AI.key = key.value.trim(); draw(true); toast('Claude is connected.'); } }, 'sm gold')), AI.key ? btn('Remove the key', () => { AI.key = ''; draw(true); toast('Key removed.'); }, 'sm plain', 'bin') : null]),
-      set('Your data', h('div.two', {}, btn('Back up', () => hand('rise-backup-' + today() + '.json', S.backup(), 'application/json'), 'plain', 'send'), btn('Restore', () => file.click(), 'plain', 'copy')), file, S.demo ? null : btn('See a sample life', () => { sample(); go('today'); }, 'plain', 'spark'), btn('Erase everything', () => openSheet('Erase everything?', h('p', {}, 'Every day, task, prayer and painting. This cannot be undone. Back up first if you are not sure.'), btn('Keep it all', closeSheet, 'wide big gold'), btn('Erase it', () => { closeSheet(); setFocus(null); AI.key = ''; S.reset(); go('today'); }, 'wide red', 'bin')), 'red', 'bin')), window.claude ? h('claude-share') : null));
+      set('The AI', line('Use AI for ideas and for reading my journal', sw('ai', p.ai !== false, v => S.saveProfile({ ai: v }))), h('p.soft', {}, window.claude ? 'Claude helps in the background.' : 'It’s Meta’s. When you ask, it’s sent your goals, recent tasks, the note and what it remembers. Never your prayers.'), line('Use memory, and ask before adding to it', sw('mem', p.remember !== false, v => S.saveProfile({ remember: v }))), rowList(mem, 'Something it should know', (i, v) => { const a = mem.slice(); v ? a[i] = v : a.splice(i, 1); S.saveProfile({ memory: a }); draw(true); }, v => { S.saveProfile({ memory: mem.concat(v) }); draw(true); })),
+      set('Your data', h('div.two', {}, btn('Back up', () => hand('rise-backup-' + today() + '.json', S.backup(), 'application/json'), 'plain', 'send'), btn('Restore', () => file.click(), 'plain', 'copy')), file, S.demo ? null : btn('See a sample life', () => { sample(); go('today'); }, 'plain', 'spark'), btn('Erase everything', () => openSheet('Erase everything?', h('p', {}, 'Every day, task, prayer and painting. This cannot be undone. Back up first if you are not sure.'), btn('Keep it all', closeSheet, 'wide big gold'), btn('Erase it', () => { closeSheet(); setFocus(null); S.reset(); go('today'); }, 'wide red', 'bin')), 'red', 'bin')), window.claude ? h('claude-share') : null));
   }
   function calendar(t) {
     const [hh, mm] = t.split(':'), d = today().replace(/-/g, ''); return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rise//EN', 'BEGIN:VEVENT', 'UID:rise-prayer', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART:' + d + 'T' + hh + mm + '00', 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:Pray\\, then open Rise', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Pray', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
@@ -395,7 +432,7 @@
 
   /* ---------- First visit ---------- */
   /* ---------- The account ---------- */
-  const WHY = { invalid_credentials: 'That email and password don’t match.', user_already_exists: 'You already have an account. Log in instead.', email_exists: 'You already have an account. Log in instead.', email_not_confirmed: 'Open the link in your email first, then log in.', weak_password: 'Choose a stronger password.', email_address_invalid: 'Check your email address.', validation_failed: 'Check your email address.', same_password: 'That is already your password.', over_request_rate_limit: 'Too many tries. Wait a minute.', over_email_send_rate_limit: 'Too many emails sent. Try again in an hour.', email_address_not_authorized: 'Rise can’t send email to that address yet.', signup_disabled: 'New accounts are closed for now.' };
+  const WHY = { invalid_credentials: 'That email and password don’t match.', user_already_exists: 'You already have an account. Log in instead.', email_exists: 'You already have an account. Log in instead.', otp_expired: 'That link has expired. Ask for a new one.', email_not_confirmed: 'Open the link in your email first, then log in.', weak_password: 'Choose a stronger password.', email_address_invalid: 'Check your email address.', validation_failed: 'Check your email address.', same_password: 'That is already your password.', over_request_rate_limit: 'Too many tries. Wait a minute.', over_email_send_rate_limit: 'Too many emails sent. Try again in an hour.', email_address_not_authorized: 'Rise can’t send email to that address yet.', signup_disabled: 'New accounts are closed for now.' };
   const why = e => !navigator.onLine || /fetch|network/i.test(e.message || '') ? 'No connection. Try again when you’re online.' : WHY[e.code] || 'That didn’t work. Try again.';
   // A form that says what went wrong, and cannot be sent twice.
   function ask(label, fields, fn) {
@@ -409,32 +446,62 @@
     show(h('div.bar', {}, h('button.glass', { type: 'button', 'aria-label': 'Back', onclick: () => enter(null) }, icon('left'))), h('div.space'), h('h1', {}, join ? 'Begin.' : 'Welcome back.'),
       S.profile && S.profile.start && !S.account.email ? h('p', {}, 'The days on this phone will be kept in your account.') : null,
       ask(join ? 'Create account' : 'Log in', [mail, pw.row], async () => {
-        const address = mail.value.trim(); if (!await S.account[join ? 'join' : 'enter'](address, pw.i.value)) { accountView.mail = address; enter('login'); toast('Open the link we emailed you, then log in.', [['Got it']], 20000); return; }
+        const address = mail.value.trim(); if (!await S.account[join ? 'join' : 'enter'](address, pw.i.value)) { accountView.mail = address; enter('login'); toast('Open the link we emailed you, then log in.', [['Send again', () => S.account.again(address).then(() => toast('Sent again.'), x => toast(why(x)))], ['Got it']], 20000); return; }
         accountView.mail = ''; mend(); ring(2, true); buzz([15, 50, 30]); stage = started() || !S.account.arrived ? null : 'choose'; go2(stage);
       }),
-      join ? h('p.soft', {}, 'Your days and prayers are kept online in your account. Other people can’t see them. Whoever runs Rise could.') : S.account.mail ? btn('Forgot password?', async () => { if (!mail.reportValidity || !mail.value.trim()) { mail.focus(); return toast('Type your email first.'); } try { await S.account.forgot(mail.value.trim()); toast('If you have an account, a link is on its way.'); } catch (x) { toast(why(x)); } }, 'wide plain') : null,
+      join ? h('p.soft', {}, 'Your days and prayers are kept online in your account. Other people can’t see them. Whoever runs Rise could.') : btn('Forgot password?', () => { accountView.mail = mail.value; enter('forgot'); }, 'wide plain'),
       btn(join ? 'I have an account' : 'Create an account', () => swap(join ? 'login' : 'join'), 'wide plain'));
   }
+  function forgotView() {
+    const mail = h('input', { type: 'email', id: 'email', name: 'email', placeholder: 'Email', 'aria-label': 'Email', autocomplete: 'username', inputMode: 'email', required: true, maxLength: 254, value: accountView.mail || '' });
+    show(h('div.bar', {}, h('button.glass', { type: 'button', 'aria-label': 'Back', onclick: () => enter('login') }, icon('left'))), h('div.space'), h('h1', {}, 'It happens.'), h('p', {}, 'We’ll email you a link to choose a new password.'),
+      ask('Send the link', [mail], async () => { accountView.mail = mail.value.trim(); await S.account.forgot(accountView.mail); show(h('div.space'), h('h1', {}, 'Check your email.'), h('p', {}, 'If ' + accountView.mail + ' has an account, a link is on its way. Open it, choose a new password, then come back and log in.'), btn('Back to log in', () => enter('login'), 'wide big gold'), btn('Send it again', () => enter('forgot'), 'wide plain')); }));
+  }
   const go2 = s => { tab = 'today'; sel = today(); stage = s; draw(); rise(); };
-  function newPassword() { const pw = secret('New password, 8+ characters', true); openSheet('Choose a new password', ask('Save it', [pw.row], async () => { await S.account.password(pw.i.value); closeSheet(); toast('Password changed.'); })); }
+  function newPassword() { const pw = secret('New password, 8+ characters', true); openSheet('Choose a new password', ask('Save it', [pw.row], async () => { await S.account.password(pw.i.value); closeSheet(); toast('Password changed. Use it wherever you log in.'); })); }
   const saved = () => { const n = S.account.waiting; return !n ? 'Everything is saved online.' : navigator.onLine && !S.account.trouble ? 'Saving…' : 'Saved on this phone. It goes online when you’re connected.'; };
-  const gone = () => { closeSheet(); setFocus(null); AI.key = ''; stage = null; tab = 'today'; draw(); };
+  const gone = () => { closeSheet(); setFocus(null); badge(); stage = null; tab = 'today'; draw(); };
   async function logOut() {
     if (S.account.waiting) await S.account.sync();
-    if (S.account.waiting) return openSheet('Some changes aren’t online yet', h('p', {}, 'If you log out now, they are lost. Connect to the internet first to keep them.'), btn('Stay logged in', closeSheet, 'wide big gold'), btn('Log out and lose them', async () => { await S.account.leave(); gone(); }, 'wide red'));
-    await S.account.leave(); gone();
+    if (S.account.waiting) return openSheet('Some changes aren’t online yet', h('p', {}, 'If you log out now, they are lost. Connect to the internet first to keep them.'), btn('Stay logged in', closeSheet, 'wide big gold'), btn('Log out and lose them', async () => { await unpush(); await S.account.leave(); gone(); }, 'wide red'));
+    await unpush(); await S.account.leave(); gone();
+  }
+  /* ---------- Nudges, sent even when the app is closed ---------- */
+  const PUSH = (window.RISE_CLOUD || {}).push, canPush = () => !!(PUSH && S.account.signed && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+  const subscription = async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.pushManager.getSubscription() : null; };
+  const sendTimes = sub => S.account.rpc('save_push', { p_sub: sub.toJSON(), p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone, p_morning: P().remind || '06:30', p_evening: P().remindNight || '21:00' });
+  async function remind(on, quietly) {
+    try {
+      if (!on) { await unpush(); S.saveProfile({ nudges: false }); if (!quietly) toast('No more nudges on this phone.'); return false; }
+      if (await Notification.requestPermission() !== 'granted') { toast('Your phone is blocking Rise. Allow notifications in its settings.'); return false; }
+      const r = await navigator.serviceWorker.ready, raw = atob(PUSH.replace(/-/g, '+').replace(/_/g, '/')), sub = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+      await sendTimes(sub); S.saveProfile({ nudges: true }); if (!quietly) toast('Done. Rise will nudge you at ' + (P().remind || '06:30') + ' and ' + (P().remindNight || '21:00') + '.'); return true;
+    } catch (e) { if (!quietly) toast('Nudges could not be set up. Try again when you’re online.'); return false; }
+  }
+  async function unpush() { try { const s = await subscription(); if (s) { await S.account.rpc('drop_push', { p_endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe(); } } catch (e) {} }
+  function nudgeSet() {
+    const at = (key, def, label) => h('label.line', {}, label, h('input', { type: 'time', id: key, value: P()[key] || def, style: 'max-width:165px;flex:none', onchange: async e => { if (!e.target.value) return; S.saveProfile({ [key]: e.target.value }); const s = canPush() && await subscription(); if (s) sendTimes(s).then(() => toast('Changed.'), () => toast('That could not be saved online. Try again.')); } }));
+    if (!canPush()) return [h('p.soft', {}, standalone() || !/iPhone|iPad/.test(navigator.userAgent) ? 'This browser can’t show nudges. Add an alarm to your calendar instead.' : 'Put Rise on your home screen first, then open it from there.'), h('label.line', {}, 'Each morning', h('input', { type: 'time', id: 'remind', value: P().remind || '06:30', style: 'max-width:165px;flex:none', onchange: e => S.saveProfile({ remind: e.target.value }) })), btn('Add to my calendar', () => hand('rise.ics', calendar(P().remind || '06:30'), 'text/calendar'), 'plain')];
+    const s = h('input.switch', { type: 'checkbox', id: 'sw-nudge', checked: false, onchange: async e => { const el = e.target; el.disabled = true; el.checked = await remind(el.checked); el.disabled = false; } }); subscription().then(x => { s.checked = !!x && Notification.permission === 'granted'; });
+    return [h('label.line', {}, 'Nudge me on this phone', s), at('remind', '06:30', 'To pray'), at('remindNight', '21:00', 'To close the day'), h('p.soft', {}, 'If it’s already done, you won’t be nudged. What’s left also shows on the app’s icon.')];
+  }
+  function widgetSheet() {
+    const copy = fresh => async e => { const b = e.currentTarget; b.disabled = true; try { const t = S.account.rpc('my_widget', { p_new: fresh }).then(x => RiseWidget(new URL('./', location.href).href, x)); if (window.ClipboardItem && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': t.then(x => new Blob([x], { type: 'text/plain' })) })]); else await navigator.clipboard.writeText(await t); toast(fresh ? 'Old widgets stopped. Paste this new one.' : 'Copied. Now paste it in Scriptable.'); } catch (x) { console.info('copy', x && x.message); const t = await S.account.rpc('my_widget', { p_new: false }).catch(() => null); if (!t) toast('Your widget could not be reached. Try again when you’re online.'); else { const box = h('textarea', { readOnly: true, rows: 5, 'aria-label': 'Your widget', value: RiseWidget(new URL('./', location.href).href, t) }); b.replaceWith(box); box.focus(); box.select(); toast('Hold the text to copy it all.'); } } b.disabled = false; };
+    openSheet('Rise on your home screen', h('p', {}, 'On iPhone, a free app called Scriptable shows the widget.'), h('ol', {}, h('li', {}, 'Get Scriptable from the App Store.'), h('li', {}, 'Copy your widget below.'), h('li', {}, 'In Scriptable, tap +, paste, and name it Rise.'), h('li', {}, 'Hold your home screen, add a Scriptable widget, then hold it and choose Rise.')),
+      btn('Copy my widget', copy(false), 'wide big gold', 'copy'), h('a.btn.wide.plain', { href: 'https://apps.apple.com/app/scriptable/id1405459188', target: '_blank', rel: 'noopener' }, 'Get Scriptable'), btn('Stop old widgets and make a new one', copy(true), 'wide sm plain'), h('p.soft', {}, 'Anyone with your widget’s code can see your tasks, so keep it to yourself. On Android, hold the Rise icon for quick buttons. Android doesn’t let web apps make widgets.'));
   }
   function accountSet() {
-    return [h('h2', {}, 'Your account'), h('div.set', {}, h('strong', { style: 'overflow-wrap:anywhere' }, S.account.email), h('p.soft', { id: 'saved' }, saved()), h('div.two', {}, btn('Log out', logOut, 'plain'), btn('Password', newPassword, 'plain')),
+    return [h('div.set', {}, h('strong', { style: 'overflow-wrap:anywhere' }, S.account.email), h('p.soft', { id: 'saved' }, saved()), h('div.two', {}, btn('Log out', logOut, 'plain'), btn('Password', newPassword, 'plain')),
       btn('Delete my account', () => openSheet('Delete your account?', h('p', {}, 'Your account and every day, task and prayer in it, on every phone. This cannot be undone.'), btn('Keep it', closeSheet, 'wide big gold'), btn('Delete it', async e => { const b = e.currentTarget; b.disabled = true; try { await S.account.remove(); gone(); toast('Your account is deleted.'); } catch (x) { b.disabled = false; toast(why(x)); } }, 'wide red', 'bin')), 'plain', 'bin'))];
   }
   S.account.listen(what => {
     const line = $('saved'); if (line) line.textContent = saved();
     if (what === 'in') { mend(); if (!busy) go2(null); } else if (what === 'out') { closeSheet(); stage = null; draw(); toast('Please log in again.'); } else if (what === 'recovery') newPassword();
-    else if (what === 'sync' && !started() && !stage && !busy) draw(true);
+    else if (what === 'sync' && hop()) return; else if (what === 'sync' && !started() && !stage && !busy) draw(true);
   });
 
   function welcome() {
+    if (old && S.locked) return show(h('div.space'), h('h1', {}, 'Rise has moved.'), h('p', {}, 'The days on this phone aren’t in an account yet. Create one or log in, and they’ll come with you.'), btn('Create account', () => enter('join'), 'wide big gold'), btn('Log in', () => enter('login'), 'wide plain'), btn('Leave them and go', () => location.replace(HOME), 'wide sm plain'));
     if (!S.locked && !S.account.arrived) return show(h('div.space'), h('h1', {}, 'Bringing your days back.'), S.account.trouble ? h('p', {}, 'They couldn’t be reached. Check your connection.') : null, btn('Try again', () => S.account.sync(), 'wide big gold'), btn('Log out', logOut, 'wide plain'));
     show(h('div.space'), h('h1', { style: 'font-size:clamp(84px,26vw,130px);line-height:.8' }, 'Rise'), h('p', { style: 'font-size:20px' }, 'Pray. Keep your word. Watch the painting come alive.'), S.locked ? [btn('Create account', () => enter('join'), 'wide big gold'), btn('Log in', () => enter('login'), 'wide plain')] : btn('Start', () => enter('choose'), 'wide big gold'), btn('Look around first', () => { sample(); go('today'); }, 'wide plain'));
   }
@@ -454,7 +521,7 @@
   function draw(same) {
     if (busy) return; const on = started(), whole = (!on && stage !== 'choose') || (stage && stage !== 'choose'); if (!sel || !on) sel = today();
     root.classList.toggle('full', !!whole); tabs.hidden = !on || !!whole; if (!same) scrollTo(0, 0);
-    if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, verse: verseView, focus: focusView })[stage](); else ({ today: todayView, days: daysView, gallery: galleryView, you: youView })[tab]();
+    if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && stage === 'forgot' ? forgotView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, verse: verseView, focus: focusView, done: doneView })[stage](); else ({ today: todayView, days: daysView, gallery: galleryView, you: youView })[tab]();
     [...tabs.children].forEach(b => b.dataset.t && (b.dataset.t === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     if (stage === 'pray' && !calm.matches) { vigil.src = 'gif/vigil-' + hung().id + '.gif'; vigil.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => vigil.classList.add('on'))); } else if (!vigil.hidden) { vigil.classList.remove('on'); setTimeout(() => { if (stage !== 'pray') vigil.hidden = true; }, 1600); }
     light();
@@ -477,7 +544,15 @@
   if (S.demo) sample(); else mend(); let was = today(); sel = was;
   const wake = () => { const t = today(); if (t !== was && !busy && !typing() && !stage) { was = t; go('today'); rise(); } };
   setInterval(wake, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); if (stage === 'focus') awake(true); } });
-  draw(); rise(); S.connect().catch(() => {});
-  if (started()) { if (location.hash === '#add') editor(); if (location.hash === '#pray' && !day(sel).prayed) enter('pray'); }
+  // Where a shortcut or a nudge sends you.
+  const open = hash => { if (!started() || busy) return; if (hash === '#add') { go('today'); editor(); } if (hash === '#pray') { go('today'); if (!day(sel).prayed) enter('pray'); } if (hash === '#close') { go('today'); if (!day(sel).closed && list(sel).length) enter('verse'); } if (/^#(add|pray|close)$/.test(hash)) history.replaceState(null, '', location.pathname); };
+  addEventListener('hashchange', () => open(location.hash)); if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) open(e.data.go); });
+  try { localStorage.removeItem('rise.key'); } catch (e) {}   // the old place for a person's own AI key
+  // The old address sends people on, once nothing is left on it.
+  const HOME = (window.RISE_CLOUD || {}).home, old = HOME && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URL(HOME).host !== location.host && /\.github\.io$/.test(location.hostname);
+  function hop() { if (!old || S.demo) return false; if (!(S.profile && S.profile.start) || (S.account.signed && !S.account.waiting)) { location.replace(HOME); return true; } return false; }
+  if (!hop()) { draw(); rise(); } S.connect().catch(() => {});
+  if (S.account.badLink) { history.replaceState(null, '', location.pathname); toast('That link has expired or was already used. Ask for a new one.', null, 9000); }
+  open(location.hash); setTimeout(() => { if (canPush() && Notification.permission === 'granted' && P().nudges) subscription().then(s => s && sendTimes(s)).catch(() => {}); }, 4000);
   if ('serviceWorker' in navigator && !window.claude && isSecureContext && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

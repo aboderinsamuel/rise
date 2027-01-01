@@ -92,3 +92,11 @@ test('adds up what the days produced', () => {
   const r = R.harvest(days, '2026-01-01', '2026-01-31'); assert.equal(r.prayers, 1); assert.equal(r.good, 1);
   assert.deepEqual(r.amounts.map(a => [a.unit, a.total]), [['pages', 30], ['km', 2.5]]);
 });
+test('Elo: a perfect day is one level, splitting work changes nothing, levels never fall', () => {
+  const R = require('../js/rules.js'), perfect = { prayed: true, closed: true, tasks: [{ progress: 1 }] };
+  assert.equal(R.worth(perfect), 100); assert.equal(R.worth({ tasks: [{ progress: 1 }, { progress: 0 }] }), 30); assert.equal(R.worth({ tasks: Array(50).fill({ progress: 1 }) }), 70); assert.equal(R.worth({ closed: true, tasks: [{ progress: 0 }] }), 0);
+  const days = { '2026-01-01': perfect, '2026-01-02': perfect };
+  let c = R.climb(days, '2026-01-01', '2026-01-02'); assert.deepEqual([c.points, c.level, c.today, c.into, c.next], [1200, 3, 100, 0, 100]);
+  c = R.climb(days, '2026-01-01', '2026-01-05'); assert.deepEqual([c.points, c.level, c.today, c.into], [1160, 3, 0, 0]);   // two empty days, today still open
+  assert.equal(R.climb({}, '2026-01-01', '2026-03-01').points, 1000);
+});

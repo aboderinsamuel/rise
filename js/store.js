@@ -88,16 +88,21 @@
     state.owner = user.id; state.email = user.email || ''; state.signed = true; keep();
   }
   function forget() { clearTimeout(timer); state = blank(); try { localStorage.removeItem('rise.auth'); } catch (e) {} keep(); }
+  // A reset link opens the app already signed in. Note it before the address is tidied away.
+  const arrivedBy = (window.location && location.hash) || ''; let recovering = /type=recovery/.test(arrivedBy);
   const need = ({ data, error }) => { if (error) throw error; return data; };
   // While the person is logging in or out here, the screen that asked does the talking.
   const mine = async fn => { own = true; try { return await fn(); } finally { setTimeout(() => { own = false; }, 50); } };
   const account = {
-    get on() { return !!cloud; }, get mail() { return !!conf.mail; }, get email() { return state.email; }, get waiting() { return waiting(); }, get trouble() { return trouble; }, get arrived() { return !cloud || state.arrived; },
+    get on() { return !!cloud; }, get signed() { return !!cloud && state.signed && !demo; }, badLink: /error_code=/.test(arrivedBy), get email() { return state.email; }, get waiting() { return waiting(); }, get trouble() { return trouble; }, get arrived() { return !cloud || state.arrived; },
     listen(fn) { onAccount = fn; }, sync,
     // True when signed in; false when the person must first open a link in their email.
     join: (email, password) => mine(async () => { const d = need(await cloud.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })); if (!d.session) { if (d.user && d.user.identities && !d.user.identities.length) throw { code: 'user_already_exists' }; return false; } adopt(d.user); await sync(); return true; }),
     enter: (email, password) => mine(async () => { const d = need(await cloud.auth.signInWithPassword({ email, password })); adopt(d.user); await sync(); return true; }),
     async forgot(email) { need(await cloud.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); },
+    async again(email) { need(await cloud.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + location.pathname } })); },
+    async rpc(name, args) { return need(await cloud.rpc(name, args)); },
+    async token() { const { data } = await cloud.auth.getSession(); return data.session ? data.session.access_token : ''; },
     async password(password) { need(await cloud.auth.updateUser({ password })); },
     leave: () => mine(async () => { try { await cloud.auth.signOut({ scope: 'local' }); } catch (e) {} forget(); }),
     remove: () => mine(async () => { need(await cloud.rpc('delete_my_account')); try { await cloud.auth.signOut({ scope: 'local' }); } catch (e) {} forget(); })
@@ -113,7 +118,7 @@
     if (cloud) {
       cloud.auth.onAuthStateChange((event, session) => setTimeout(() => {
         if (own) return;
-        if (session) { const fresh = !state.signed || state.owner !== session.user.id; if (fresh) adopt(session.user); soon(50); if (fresh) onAccount('in'); if (event === 'PASSWORD_RECOVERY') onAccount('recovery'); }
+        if (session) { const fresh = !state.signed || state.owner !== session.user.id; if (fresh) adopt(session.user); soon(50); if (fresh) onAccount('in'); if (event === 'PASSWORD_RECOVERY' || recovering) { recovering = false; onAccount('recovery'); } }
         // With no connection the saved login is still there, so stay signed in.
         else if (state.signed && !localStorage.getItem('rise.auth')) { state.signed = false; keep(); onAccount('out'); }
       }, 0));
