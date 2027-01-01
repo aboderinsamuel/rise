@@ -17,16 +17,16 @@
   const isGood = (day, rule) => !!(day && day.prayed && day.tasks && day.tasks.length && (
     rule === 'all' ? share(day) > 1 - 1e-9 : rule === 'one' ? day.tasks.some(t => t.progress >= 1) : share(day) > .5 + 1e-9));
 
-  // Walk the days in order. Today only counts once it is closed.
+  // A rank takes a level and a number of good days. Walk the days in order; today only counts once it is closed.
   function standing(days, start, today, rule) {
-    let good = 0, rank = 0; const run = [];
+    let good = 0, rank = 0; const run = [], by = climb(days, start, today).by;
     for (let k = start; k <= today; k = addDays(k, 1)) {
       if (k === today && !(days[k] && days[k].closed)) break;
       const g = isGood(days[k], rule);
       run.push(g ? 1 : 0); if (run.length > WINDOW) run.shift();
       if (g) good++;
       const next = D.RANKS[rank + 1];
-      if (next && good >= next.need && run.reduce((a, b) => a + b, 0) >= STEADY) rank++;
+      if (next && good >= next.need && by[k].level >= next.level && run.reduce((a, b) => a + b, 0) >= STEADY) rank++;
     }
     return { good, rank, recent: run.reduce((a, b) => a + b, 0) };
   }
@@ -55,27 +55,23 @@
   const cost = level => Math.min(400, 40 + 20 * level);
   const steady = day => isGood(day, 'most') && score(day).base >= 20;
   function climb(days, start, today) {
-    let points = BASE, peak = BASE, run = 0, longest = 0, best = 0, bestDay = null; const by = {};
+    let points = BASE, peak = BASE, level = 1, floor = BASE, run = 0, longest = 0, best = 0, bestDay = null; const by = {};
     for (let k = start; k <= today; k = addDays(k, 1)) {
       const s = score(days[k]), good = steady(days[k]), empty = !s.base; let gain = 0, bonus = 0;
       if (empty) { if (k < today) { gain = -Math.round(15 + (points - BASE) * .01); run = Math.floor(run / 2); } }
       else { if (good) { run++; if (run % 7 === 0) bonus = WEEK_BONUS; } gain = Math.round(s.base * times(run)) + bonus; }
       const was = points; points = Math.max(BASE, points + gain); gain = points - was; peak = Math.max(peak, points); longest = Math.max(longest, run); if (gain > best) { best = gain; bestDay = k; }
-      by[k] = { gain, run, times: times(run), bonus, good };
+      while (peak >= floor + cost(level)) { floor += cost(level); level++; }
+      by[k] = { gain, run, times: times(run), bonus, good, level };
     }
-    let level = 1, floor = BASE; while (peak >= floor + cost(level)) { floor += cost(level); level++; }
     return { points, level, today: (by[today] || { gain: 0 }).gain, into: Math.min(1, Math.max(0, (points - floor) / cost(level))), next: floor + cost(level) - points, run, times: times(run), longest, best, bestDay, by };
   }
 
-  // How far off the next painting is, in words and never in numbers.
-  function nearness(s, rank) {
-    const next = D.RANKS[rank + 1];
-    if (!next) return 'There is no painting after this one. Keep the light.';
-    const left = next.need - s.good;
-    if (left <= 0) return 'You have done the work. Now be steady a little longer.';
-    if (left <= 3) return 'The next painting is very close.';
-    if (left <= (next.need - D.RANKS[rank].need) * .4) return 'The next painting is not far now.';
-    return 'The next painting is still in the dark.';
+  // Where a day's Elo came from, in whole points that add up to exactly what the day paid.
+  function receipt(day, entry) {
+    const s = score(day), rows = []; let sum = 0, told = 0; if (!s.base || !entry) return rows;
+    for (const k in MOST) { sum += s[k]; const n = Math.round(sum) - told; told += n; rows.push([k, n, s[k] / MOST[k]]); }
+    rows.push(['streak', entry.gain - told, (entry.times - 1) / 1.5]); return rows;
   }
 
   const missed = (days, start, key, rule) => key >= start && !isGood(days[key], rule);
@@ -193,6 +189,6 @@
     return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
   }
 
-  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, MOST, standing, nearness, missed, verseFor, areaOf, minutes, tooMuch, readNote };
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, receipt, standing, missed, verseFor, areaOf, minutes, tooMuch, readNote };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
 })(typeof self !== 'undefined' ? self : this);

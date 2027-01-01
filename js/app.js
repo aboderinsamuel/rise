@@ -131,8 +131,9 @@
   }
   /* ---------- Elo ---------- */
   let last = null;
-  const fire = c => '×' + c.times.toFixed(1), signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
-  const eloBar = (c, right, cls) => { const el = h('button.elo', { type: 'button', class: cls, style: '--p:' + c.into, onclick: eloSheet }); el.fill = (c, right) => { el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), h('span.fire', { class: c.run ? 'lit' : '' }, icon('flame'), fire(c)), h('span.up', {}, right), h('i')); el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo, fire ' + c.times.toFixed(1) + ' times. How it works.'); }; el.fill(c, right); return el; };
+  const signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
+  const toNext = c => c.next.toLocaleString('en-GB') + ' to go';
+  const eloBar = (c, right, cls) => { const el = h('button.elo', { type: 'button', class: cls, style: '--p:' + c.into, onclick: eloSheet }); el.fill = (c, right) => { el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), c.run ? h('span.fire.lit', {}, icon('flame'), String(c.run)) : null, h('span.up', {}, right), h('i')); el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo, streak ' + c.run + '. How it works.'); }; el.fill(c, right); return el; };
   // Levels are counted this way since January 2027. The first look under new rules is not a promotion.
   const RULES = 2, levelled = c => { if (S.demo) return false; if (P().level == null || P().eloRules !== RULES) { S.saveProfile({ level: c.level, eloRules: RULES }); return false; } if (c.level <= P().level) return false; S.saveProfile({ level: c.level }); return true; };
   function elo() {
@@ -143,14 +144,19 @@
   }
   // A new level crosses the screen without stopping you.
   function cheer(level) { if (busy) return; document.querySelectorAll('.cheer').forEach(x => x.remove()); const el = h('div.cheer', { role: 'status' }, h('span', {}, 'Level'), h('b', {}, String(level))); document.body.append(el); ring(3, true); buzz([20, 50, 20, 50, 60]); gild(el.lastChild, 36); setTimeout(() => el.remove(), 2300); }
-  const METERS = [['pray', 'Prayer'], ['work', 'Work finished'], ['effort', 'Effort'], ['balance', 'Balance'], ['close', 'Day closed']];
-  const meters = k => { const s = R.score(Object.assign({}, S.days[k], { tasks: list(k) })); return h('div.meters', {}, METERS.map(([m, l]) => h('div', {}, h('span', {}, l), h('i', { style: '--p:' + s[m] / R.MOST[m] }), h('b', {}, num(s[m]) + ' / ' + R.MOST[m])))); };
+  const FROM = { pray: 'Prayer', work: 'Tasks done', effort: 'Time put in', balance: 'All four areas', close: 'Day closed', streak: 'Streak' };
+  const receipt = (c, k) => { const rows = R.receipt(S.days[k], c.by[k]); return rows.length ? h('div.meters', {}, rows.map(([m, n, p]) => h('div', { class: m }, h('span', {}, FROM[m]), h('i', { style: '--p:' + Math.min(1, p) }), h('b', {}, signed(n))))) : null; };
+  // The two things a rank takes, and how far along they are.
+  const toward = (next, c, s) => h('div.meters.quest', {}, [['Level', c.level, next.level], ['Good days', s.good, next.need]].map(([w, n, of]) => h('div', {}, h('span', {}, w), h('i', { style: '--p:' + Math.min(1, n / of) }), h('b', {}, n >= of ? icon('check') : n + ' of ' + of))));
+  const almost = (next, c, s) => c.level >= next.level && s.good >= next.need;
+  const HOLD = 'You have both. Keep 10 good days in two weeks and it’s yours.';
   function eloSheet() {
-    const c = climb(), k = sel > today() ? today() : sel, d = c.by[k] || { gain: 0, times: 1, bonus: 0 }, lately = Object.keys(c.by).filter(x => x > R.addDays(today(), -14) && c.by[x].good).length, fact = (n, w) => h('div', {}, h('b', {}, n), h('span', {}, w));
+    const c = climb(), k = sel > today() ? today() : sel, d = c.by[k] || { gain: 0 }, s = place(), at = seen(), next = D.RANKS[at + 1], got = receipt(c, k);
     openSheet('Level ' + c.level, h('p', {}, c.next + ' Elo to level ' + (c.level + 1) + '.'),
-      h('div.set', {}, h('div.bar', {}, h('strong', {}, name(k)), h('strong.glow', {}, signed(d.gain))), meters(k), h('p.soft', {}, 'Times your fire, ×' + d.times.toFixed(1) + (d.bonus ? ', plus 25 for seven good days' : '') + '.')),
-      h('div.facts', {}, fact(String(c.run), c.run === 1 ? 'good day in your fire' : 'good days in your fire'), fact(lately + ' of 14', 'good days lately'), fact('+' + c.best, 'your best day')),
-      h('details.more', {}, h('summary', {}, 'How it works'), h('p', {}, 'Every good day in a row makes the next worth 10% more, up to ×2.5. Every seventh pays 25 extra.'), h('p', {}, 'A good day here is prayer, more than half your tasks, and at least 20 of the 40 points. A weaker day keeps your fire. An empty one halves it and costs you Elo, more the higher you are.'), h('p', {}, 'Two hours of work fills Effort, and finishing your list needs at least 45 minutes in it to pay in full. One finished task in each of the four areas fills Balance.'), h('p', {}, 'Each level costs more than the last. You never lose a level.')), btn('Back to work', closeSheet, 'wide gold'));
+      h('div.set', {}, h('div.bar', {}, h('strong', {}, name(k)), h('strong.glow', {}, signed(d.gain))), got || h('p.soft', {}, d.gain < 0 ? 'An empty day costs Elo.' : 'Pray or finish a task to start earning.')),
+      next ? h('div.set', {}, h('div.bar', {}, h('strong', {}, 'Next: ' + next.name)), toward(next, c, s), almost(next, c, s) ? h('p.soft', {}, HOLD) : null) : null,
+      h('details.more', {}, h('summary', {}, 'All ranks'), h('div.ladder', {}, D.RANKS.map((r, i) => h('div', { class: i <= at ? 'got' : '' }, h('b', {}, r.name), h('span', {}, i ? 'Level ' + r.level + ' · ' + r.need + ' good days' : 'Where you start'), i <= at ? icon('check') : null)))),
+      h('details.more', {}, h('summary', {}, 'How it works'), h('p', {}, 'Pray, do your tasks and close the day to earn Elo. Elo raises your level.'), h('p', {}, 'Good days in a row build a streak, and a streak pays more. An empty day costs Elo and halves your streak.'), h('p', {}, 'Levels and good days together unlock ranks. You never lose a level or a rank.')), btn('Back to work', closeSheet, 'wide gold'));
   }
   // What is left shows on the app's icon.
   function badge() { if (!navigator.setAppBadge || S.demo) return; const d = started() && full(today()), n = !d || d.closed ? 0 : d.tasks.filter(t => !(t.progress >= 1)).length + (d.prayed ? 0 : 1); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
@@ -325,8 +331,8 @@
   async function closeDay() { write(sel, { closed: true, closedAt: Date.now() }); buzz([20, 60, 20]); if (place().rank > seen()) { stage = null; draw(); await sleep(1500); return rise(); } enter('done'); }
   // The day's reward, then straight to tomorrow.
   function doneView() {
-    const c = climb(), d = c.by[sel] || { gain: 0, times: 1 }, w = Math.max(0, d.gain), n = h('div.clock', {}, '+0'), bar = eloBar(Object.assign({}, c, { into: 0 }), c.next + ' to go'), now = sel === today();
-    show(h('div.space'), h('h1', {}, good(sel) ? 'A good day.' : w ? 'It counts.' : 'Tomorrow is new.'), n, bar, meters(sel), h('p', {}, d.bonus ? 'Seven good days. That’s 25 extra.' : now && d.good && c.run < 15 ? 'Your fire is ×' + d.times.toFixed(1) + '. Another good day makes it ×' + (1 + (c.run + 1) / 10).toFixed(1) + '.' : good(sel) ? 'Another tile of your painting is yours.' : 'You told the truth about it. That is how you rise.'),
+    const c = climb(), d = c.by[sel] || { gain: 0, times: 1 }, w = Math.max(0, d.gain), n = h('div.clock', {}, '+0'), bar = eloBar(Object.assign({}, c, { into: 0 }), toNext(c)), now = sel === today();
+    show(h('div.space'), h('h1', {}, good(sel) ? 'A good day.' : w ? 'It counts.' : 'Tomorrow is new.'), n, bar, receipt(c, sel), h('p', {}, d.bonus ? 'Seven more good days in a row. That’s 25 extra.' : now && d.good ? 'Your streak is ' + c.run + (c.run < 15 ? '. Tomorrow pays more.' : '. That’s the best pay there is.') : now && good(sel) ? 'Put in a little more tomorrow and your streak grows.' : good(sel) ? 'Another tile of your painting is yours.' : 'You told the truth about it. That is how you rise.'),
       now ? btn('Plan tomorrow', () => visit(R.addDays(today(), 1)), 'wide big gold', 'right') : btn('Back to today', () => visit(today()), 'wide big gold'), btn(now ? 'Rest' : 'See my month', () => now ? visit(today()) : go('days'), 'wide plain'));
     const at = Date.now(), run = () => { if (!n.isConnected) return; const p = calm.matches ? 1 : Math.min(1, (Date.now() - at) / 900); n.textContent = '+' + Math.round(w * p); if (p < 1) requestAnimationFrame(run); else if (w) gild(n, 20); }; setTimeout(() => { bar.style.setProperty('--p', c.into); run(); }, 250); ring(2, true);
     if (levelled(c)) setTimeout(() => cheer(c.level), 1300);
@@ -396,8 +402,8 @@
     const have = D.RANKS.slice(0, at + 1).map((r, i) => h('article.hang', { style: 'background-image:url(art/' + r.id + '.jpg);background-position:' + r.focus.map(f => f * 100 + '%').join(' ') }, h('h2', {}, r.name), h('p', {}, r.painter + ', ' + r.work), h('div.btns', {}, hung() === r ? btn('On your wall', null, 'sm gold', 'check', { disabled: true }) : btn('Put on my wall', () => { S.saveProfile({ hung: i }); draw(true); toast(r.name + ' is on your wall.'); }, 'sm', 'frame'), btn('Share', e => share(e, i), 'sm plain', 'send')))).reverse();
     let veil = null;
     if (next) {
-      const leftN = Math.max(0, next.need - s.good), p = Math.min(1, (s.good - D.RANKS[at].need) / (next.need - D.RANKS[at].need)), lift = Math.max(4, Math.round(Math.min(p, s.recent / 10 + .2) * 46));
-      veil = h('article.hang.veil', { style: `background-image:url(art/${next.id}.jpg);background-position:50% 100%;--lift:4%` }, h('div.cloth'), h('h2', {}, 'Something is under the cloth.'), h('p', {}, leftN ? leftN + (leftN === 1 ? ' more good day' : ' more good days') + ' to unveil it. Each one lifts the cloth.' : 'You have the days. Keep 10 good ones in any two weeks and it comes off.'), h('div', {}, btn('Go earn it', () => visit(today()), 'sm gold')));
+      const c = climb(), lift = Math.max(4, Math.round(Math.min(1, s.good / next.need, c.level / next.level) * 46));
+      veil = h('article.hang.veil', { style: `background-image:url(art/${next.id}.jpg);background-position:50% 100%;--lift:4%` }, h('div.cloth'), h('h2', {}, next.name), almost(next, c, s) ? h('p', {}, HOLD) : toward(next, c, s), h('div', {}, btn('Go earn it', () => visit(today()), 'sm gold')));
       setTimeout(() => veil.style.setProperty('--lift', lift + '%'), 60);
     }
     app.replaceChildren(h('section.board.page', {}, h('h1', {}, 'Your gallery'), veil, have));
@@ -414,7 +420,7 @@
     const ownT = h('textarea', { id: 'own-verse', rows: 2, maxLength: 500, placeholder: 'Leave empty to be given a new one each week', 'aria-label': 'Your verse', value: own.text || '' }), ownR = h('input', { type: 'text', id: 'own-ref', maxLength: 60, placeholder: 'Where it is from', 'aria-label': 'Where it is from', value: own.ref || '' }), keepV = () => { S.saveProfile({ ownVerse: ownT.value.trim() ? { text: ownT.value.trim(), ref: ownR.value.trim() } : null }); toast('Saved.'); }; ownT.onchange = ownR.onchange = keepV;
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f) return; const text = await f.text(); openSheet('Restore this backup?', h('p', {}, 'It replaces everything here now.'), btn('Restore it', () => { try { S.restore(text); closeSheet(); go('today'); toast('Everything is back.'); } catch (x) { closeSheet(); toast('That is not a Rise backup.'); } }, 'wide big gold'), btn('Keep what I have', closeSheet, 'wide plain')); } });
     const set = (title, ...k) => h('details.set', { open: openSets.has(title), ontoggle: e => { e.target.open ? openSets.add(title) : openSets.delete(title); } }, h('summary', {}, title), k);
-    app.replaceChildren(h('section.board.page', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'), eloBar(lv, lv.next + ' to go'),
+    app.replaceChildren(h('section.board.page', {}, h('h1', {}, seen() ? 'You are ' + D.RANKS[seen()].name + '.' : 'You are the Prodigal, on the way home.'), eloBar(lv, toNext(lv)),
       S.demo ? btn('Leave the sample', () => { S.leaveSample(); memo = null; sel = today(); go('today'); }, 'wide gold') : offerInstall() ? h('div.bar', {}, btn('Put Rise on my phone', install, 'big gold', 'down', { style: 'flex:1' }), h('button.x', { type: 'button', 'aria-label': 'I already have it', onclick: () => { have('no'); draw(true); } }, icon('x'))) : null,
       S.account.on && !S.demo ? accountSet() : null,
       S.demo ? null : set('Nudges', nudgeSet()), S.account.signed ? set('Home screen widget', h('p.soft', {}, 'Your level and today’s tasks, without opening the app.'), btn('Set it up', widgetSheet, 'gold')) : null,

@@ -116,3 +116,14 @@ test('Elo: hard, never hopeless, and a level is never lost', () => {
   assert(lv(90, () => usual) > lv(90, i => i % 2 ? usual : null) * 1.5, 'steady beats on and off');
   const days = play(30, () => usual), top = R.climb(days, at(0), at(29)), later = R.climb(days, at(0), at(60)); assert.equal(later.level, top.level); assert(later.points < top.points); assert.equal(later.into, 0);
 });
+test('ranks take a level as well as good days', () => {
+  const rank = (n, f) => R.standing(play(n, f), at(0), at(n - 1)).rank, tiny = { prayed: true, closed: true, tasks: [J('mind', 1, 'min')] };
+  assert.equal(rank(9, () => usual), 0); assert.equal(rank(10, () => usual), 1); assert.equal(rank(30, () => usual), 2); assert.equal(rank(300, () => usual), 5);
+  assert.equal(rank(10, () => tiny), 0); assert(rank(365, () => tiny) < 4, 'token days never reach the top');
+});
+test('the points shown for a day add up to what it paid', () => {
+  for (const d of [full, usual, { prayed: true, tasks: [J('mind', 7, 'pages', .3)] }]) for (const n of [1, 2, 7, 20]) {
+    const days = play(n, () => d), c = R.climb(days, at(0), at(n - 1)), rows = R.receipt(d, c.by[at(n - 1)]); assert.equal(rows.reduce((a, r) => a + r[1], 0), c.today); assert(rows.every(r => r[1] >= 0));
+  }
+  assert.deepEqual(R.receipt({}, { gain: -15, times: 1 }), []);
+});
