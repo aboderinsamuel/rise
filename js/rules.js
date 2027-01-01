@@ -34,17 +34,41 @@
   /* ---- Elo: what you did, times how steady you have been ---- */
   const BASE = 1000, MOST = { pray: 5, work: 10, effort: 15, balance: 5, close: 5 }, WEEK_BONUS = 25;
   // How long a task takes, as far as its words tell. Anything unmeasured counts as a quarter of an hour.
+  // Tasks weighed since January 2027 carry "w". Older days keep the score they were given.
   function effortOf(t) {
+    if (t.w) return Math.min(120, t.w);
     const said = t.target ? t.target + ' ' + (t.unit || '') : t.text || '';
     return Math.min(90, /\d\s*(h\b|hrs?|hours?|m\b|mins?|minutes?|km?\b|miles?|pages?)/i.test(said) || /\b(an|one) hour\b/i.test(said) ? minutes(said) : 15);
   }
+  // What a task weighs, from 5 to 120: the minutes it takes, times how hard they are. "sure" means the words settle it.
+  const PACE = [[/\b(run|jog|sprint)/i, 1.6], [/\b(gym|work ?out|lift|weights|hiit|swim|football|basketball|box(ing)?|train(ing)?|exercise|row(ing)?|cycl|bike|climb)/i, 1.5], [/\b(stud(y|ies)|deep|writ|cod(e|ing)|exam|revis|practi[cs]|work\b|learn|essay|thesis|project|memori)/i, 1.25], [/\b(walk|stretch|call|watch|listen|podcast|music|tidy|journal|relax|rest)/i, .7]];
+  const EACH = { page: 1.75, chapter: 8, verse: 3, glass: 1, litre: 5, liter: 5, rep: .25, set: 4, step: .006, 'press-up': .25, pressup: .25, 'push-up': .25, pushup: .25, 'pull-up': .8, pullup: .8, 'sit-up': .2, situp: .2, squat: .2, serving: 4, lap: 3, word: .05 };
+  const KNOWN = [[/\b(make .*bed|drink|water|vitamin|brush|floss|shower|pills?|medicine)\b/i, 5], [/\b(text|email|reply|thank)\b/i, 10], [/\b(gym|work ?out)\b/i, 75], [/\b(cook|meal prep)\b/i, 40], [/\b(call|phone)\b/i, 15], [/\b(clean|laundry|dishes|tidy|iron)\b/i, 25]];
+  const HOLDS = /^(no|not|avoid|quit|don.?t|stop|without|stay|keep|fast|fasting|sleep|wake|limit|less)\b/i, tidyW = n => Math.max(5, Math.min(120, Math.round(n / 5) * 5));
+  function weigh(t) {
+    const text = t.text || '', said = t.target ? t.target + ' ' + (t.unit || '') : text, hard = (PACE.find(p => p[0].test(text)) || [0, 1])[1];
+    if (!HOLDS.test(text)) {
+      if (/\d\s*(h\b|hrs?\b|hours?\b|m\b|mins?\b|minutes?\b)/i.test(said) || /\b(an|one) hour\b/i.test(said)) return { w: tidyW(minutes(said) * hard), sure: true };
+      const far = /(\d+(?:\.\d+)?)\s*(km|k\b|kilomet|miles?)/i.exec(said);
+      if (far) { const km = far[1] * (/^mi/i.test(far[2]) ? 1.6 : 1); return { w: tidyW(km * (/\b(walk|hike)/i.test(text) ? 8 : /\b(cycl|bike|ride)/i.test(text) ? 4 : /\bswim/i.test(text) ? 40 : /\b(drive|commute)/i.test(text) ? 1 : 10)), sure: true }; }
+      const m = /(\d+(?:\.\d+)?)\s*([a-z-]+)/i.exec(said), u = m && m[2].toLowerCase().replace(/^glasses$/, 'glass').replace(/([^s])s$/, '$1');
+      if (u && Object.hasOwn(EACH, u)) return { w: tidyW(m[1] * EACH[u] * (/\bmemori/i.test(text) ? 3 : 1)), sure: true };
+    }
+    const k = HOLDS.test(text) ? null : KNOWN.find(x => x[0].test(text)); return { w: k ? k[1] : 30, sure: false };
+  }
+  const weightKey = t => ((t.text || '') + (t.target ? ' ' + t.target + ' ' + (t.unit || '') : '')).toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 110);
+  const WEIGHTS = [['Light', 10], ['Medium', 30], ['Heavy', 60], ['Very heavy', 100]], weightName = w => w <= 15 ? 'Light' : w <= 40 ? 'Medium' : w <= 75 ? 'Heavy' : 'Very heavy';
+  // Finished work, where a heavy task counts for more than a light one.
+  const weighed = ts => { const all = ts.reduce((n, t) => n + effortOf(t), 0); return all ? ts.reduce((n, t) => n + Math.min(1, Math.max(0, t.progress || 0)) * effortOf(t), 0) / all : 0; };
+
   // One day by itself, up to 40: prayer, work finished, effort (two hours fills it), balance (all four areas), closing.
   function score(day) {
     const s = { pray: 0, work: 0, effort: 0, balance: 0, close: 0, base: 0 }; if (!day) return s;
     const ts = day.tasks || [], did = t => Math.min(1, Math.max(0, t.progress || 0)), sh = share(day);
     if (day.prayed) s.pray = MOST.pray; if (day.closed && (day.prayed || sh > 0)) s.close = MOST.close;
     const spent = ts.reduce((n, t) => n + did(t) * effortOf(t), 0);
-    s.work = MOST.work * sh * sh * Math.min(1, spent / 45);   // finishing beats starting, and a tiny list can't fill it
+    const part = ts.some(t => t.w) ? weighed(ts) : sh;
+    s.work = MOST.work * part * part * Math.min(1, spent / 45);   // finishing beats starting, and a tiny list can't fill it
     s.effort = MOST.effort * Math.min(1, spent / 120);
     s.balance = MOST.balance * new Set(ts.filter(t => did(t) >= 1).map(t => t.area)).size / 4;
     s.base = s.pray + s.work + s.effort + s.balance + s.close; return s;
@@ -157,7 +181,7 @@
     if (key < today && day) return saved;
     const have = new Set(saved.map(t => t.hid)), skip = new Set((day && day.skip) || []), wd = toDate(key).getDay();
     return saved.concat((habits || []).filter(h => h.days.includes(wd) && key >= h.from && !(h.until && key > h.until) && !have.has(h.id) && !skip.has(h.id))
-      .map(h => ({ id: h.id + '.' + key, hid: h.id, text: h.text, area: h.area, target: h.target || 0, unit: h.unit || '', progress: 0 })));
+      .map(h => Object.assign({ id: h.id + '.' + key, hid: h.id, text: h.text, area: h.area, target: h.target || 0, unit: h.unit || '', progress: 0 }, h.w ? { w: h.w, wm: !!h.wm } : null)));
   }
 
   const UNIT = '(minutes?|mins?|hours?|hrs?|km|kilomet(?:re|er)s?|miles?|pages?|chapters?|verses?|glasses|glass|litres?|liters?|reps?|sets?|steps|press-?ups?|push-?ups?|pull-?ups?|sit-?ups?|squats?|servings?|people|things|laps?|words)';
@@ -190,6 +214,6 @@
     return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
   }
 
-  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, eloAt, MOST, receipt, standing, missed, verseFor, areaOf, minutes, tooMuch, readNote };
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, eloAt, MOST, receipt, standing, missed, verseFor, areaOf, minutes, weigh, weightKey, weightName, WEIGHTS, tooMuch, readNote };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
 })(typeof self !== 'undefined' ? self : this);

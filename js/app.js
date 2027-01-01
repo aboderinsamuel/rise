@@ -91,6 +91,22 @@
     L.set([.85, part(0), part(1), part(2)], sh >= 1 && n ? 1 : sh * sh * .4, .85, slow);
   }
 
+  /* ---------- What each task weighs ---------- */
+  // Plain rules answer at once. Where the words don't settle it, the AI is asked once and the answer is kept.
+  const tried = new Map(); let scale = null;
+  function weighDay(k) {
+    if (S.demo || !started() || k < today() || day(k).closed) return; const sizes = P().sizes || {}, wait = [];
+    const fit = t => { if (t.wm) return t; const g = R.weigh(t), key = R.weightKey(t), w = g.sure ? g.w : sizes[key] || g.w; if (!g.sure && !sizes[key] && !(Date.now() - tried.get(key) < 6e5)) wait.push(key); return t.w === w ? t : Object.assign({}, t, { w }); };
+    const habits = P().habits || [], nh = habits.map(x => x.until && x.until < k ? x : fit(x)); if (nh.some((x, i) => x !== habits[i])) S.saveProfile({ habits: nh });
+    const ts = (S.days[k] && S.days[k].tasks) || [], nt = ts.map(fit); if (nt.some((x, i) => x !== ts[i])) S.saveDay(k, { tasks: nt });
+    if (wait.length && AI.awake) { const who = S.account.email; clearTimeout(scale); scale = setTimeout(async () => {
+      if (who !== S.account.email || !started()) return;   // someone else may be here by now
+      const keys = [...new Set(wait)].slice(0, 10); keys.forEach(x => tried.set(x, Date.now())); const w = await AI.weigh(keys);
+      if (!w || who !== S.account.email || !started()) return; const all = Object.assign({}, P().sizes); Object.assign(all, w);
+      S.saveProfile({ sizes: Object.fromEntries(Object.entries(all).slice(-400)) }); weighDay(k); if (!stage && tab === 'today') refresh();
+    }, 350); }
+  }
+
   /* ---------- Finishing work ---------- */
   function setProgress(k, tid, p, el) {
     const was = list(k).find(t => t.id === tid), before = was ? was.progress || 0 : 0, next = Math.max(0, Math.min(1, p)); if (!was) return;
@@ -112,7 +128,7 @@
     ctl.append(stp, tk); c.append(h('div.level'), h('div.art.ghost'), h('div.art.color'), open, ctl);
     c.update = x => {
       now = x; const p = x.progress || 0, done = p >= 1; c.className = 'card a-' + x.area + (done ? ' done' : '') + (c.classList.contains('new') ? ' new' : ''); c.style.setProperty('--p', p); title.textContent = x.text;
-      sub.replaceChildren(x.hid ? icon('repeat') : '', x.target ? (p ? num(p * x.target) + ' of ' : '') + num(x.target) + ' ' + (x.unit || 'times') : p > 0 && !done ? 'Part done' : done ? 'Done' : AREA[x.area]);
+      sub.replaceChildren(x.hid ? icon('repeat') : '', x.target ? (p ? num(p * x.target) + ' of ' : '') + num(x.target) + ' ' + (x.unit || 'times') : p > 0 && !done ? 'Part done' : done ? 'Done' : AREA[x.area], x.w ? h('span.heft', {}, R.weightName(x.w)) : '');
       stp.hidden = !x.target || done; stp.replaceChildren(icon(x.unit === 'min' ? 'play' : 'plus')); if (x.target) stp.setAttribute('aria-label', x.unit === 'min' ? 'Start a timer for ' + x.text : 'Add ' + stepOf(x) + ' ' + (x.unit || 'times'));
       tk.setAttribute('aria-checked', done ? 'true' : p ? 'mixed' : 'false'); tk.setAttribute('aria-label', x.text); open.setAttribute('aria-label', 'Edit ' + x.text);
     };
@@ -144,7 +160,7 @@
   }
   // A new level crosses the screen without stopping you.
   function cheer(level) { if (busy) return; document.querySelectorAll('.cheer').forEach(x => x.remove()); const el = h('div.cheer', { role: 'status' }, h('span', {}, 'Level'), h('b', {}, String(level))); document.body.append(el); ring(3, true); buzz([20, 50, 20, 50, 60]); gild(el.lastChild, 36); setTimeout(() => el.remove(), 2300); }
-  const FROM = { pray: 'Prayer', work: 'Tasks done', effort: 'Time put in', balance: 'All four areas', close: 'Day closed', streak: 'Streak' };
+  const FROM = { pray: 'Prayer', work: 'Tasks done', effort: 'Effort', balance: 'All four areas', close: 'Day closed', streak: 'Streak' };
   const receipt = (c, k) => { const rows = R.receipt(S.days[k], c.by[k]); return rows.length ? h('div.meters', {}, rows.map(([m, n, p]) => h('div', { class: m }, h('span', {}, FROM[m]), h('i', { style: '--p:' + Math.min(1, p) }), h('b', {}, signed(n))))) : null; };
   // The two things a rank takes, and how far along they are.
   const toward = (next, c, s) => h('div.meters.quest', {}, [['Level', c.level, next.level], ['Good days', s.good, next.need]].map(([w, n, of]) => h('div', {}, h('span', {}, w), h('i', { style: '--p:' + Math.min(1, n / of) }), h('b', {}, n >= of ? icon('check') : n + ' of ' + of))));
@@ -155,6 +171,7 @@
   const guide = () => h('div.guide', {}, [
     [R.eloAt(1).toLocaleString('en-GB'), 'Everyone starts here. You can’t fall below it.'],
     ['+40', 'The most a day pays by itself: ' + Object.keys(R.MOST).map(k => FROM[k].toLowerCase() + ' ' + R.MOST[k]).join(', ') + '.'],
+    ['Heavy', 'Heavier tasks pay more. Rise weighs each one, and you can change it.'],
     [icon('flame'), 'Good days in a row pay more each time, up to 100 a day. Every seventh adds 25.'],
     [icon('check'), 'A good day: pray and ' + ENOUGH[rule()] + '.'],
     ['−15', 'An empty day costs at least this, and halves your streak.'],
@@ -189,7 +206,7 @@
     T.add = h('form.quick', { onsubmit: e => { e.preventDefault(); if (!quick(box.value)) return box.focus(); box.value = ''; } }, box, h('button.x', { type: 'submit', 'aria-label': 'Add it' }, icon('plus')));
     app.replaceChildren(h('header.hero', {}, T.bar, h('div.foot', {}, T.title, T.elo)), h('section.board', {}, T.week, T.cta, T.cards, T.add, T.end)); fill(true);
   }
-  function fill(first) {
+  function fill(first) { if (sel) weighDay(sel);
     const T = parts, k = sel, t = today(), d = full(k), wd = (R.toDate(k).getDay() + 6) % 7, mon = R.addDays(k, -wd);
     T.bar.replaceChildren(h('b', {}, name(k)), k !== t ? h('button.glass', { type: 'button', onclick: () => visit(t) }, 'Today') : '', d.prayed ? h('button.glass.on', { type: 'button', 'aria-label': 'Prayed. Tap to undo.', onclick: () => { write(k, { prayed: false }); refresh(); toast('Prayer undone.', [['Undo', () => { write(k, { prayed: true }); refresh(); }]]); } }, icon('flame'), 'Prayed') : '',
       h('button.glass', { type: 'button', 'aria-label': 'Journal for this day', onclick: journal }, icon('pen'), day(k).note || (day(k).notes || []).length ? 'Journal' : ''));
@@ -240,6 +257,7 @@
     const bump = s => { const st = v.target >= 100 ? 10 : v.target >= 10 || (v.unit === 'min' && !v.target) ? 5 : 1; v.target = Math.max(0, Math.round((v.target + s * st) * 10) / 10); amount.value = v.target || ''; };
     const custom = h('input', { type: 'text', id: 'f-unit', placeholder: 'Your own unit', maxLength: 16, autocomplete: 'off', 'aria-label': 'Your own unit', value: UNITS.includes(v.unit) ? '' : v.unit }); custom.hidden = UNITS.includes(v.unit);
     const units = [...UNITS, 'Other'].map(u => chip(u, u === v.unit || (u === 'Other' && !UNITS.includes(v.unit)), e => { press(units, e.currentTarget); custom.hidden = u !== 'Other'; if (u === 'Other') { v.unit = custom.value || 'times'; custom.focus(); } else v.unit = u; })); custom.oninput = () => { v.unit = custom.value.trim() || 'times'; };
+    const heft = [['Let Rise decide', 0], ...R.WEIGHTS].map(([n, w]) => chip(n, w ? !!v.wm && R.weightName(v.w) === n : !v.wm, e => { press(heft, e.currentTarget); v.wm = !!w; if (w) v.w = w; else delete v.w; v.hefted = true; }));
     const week = dayPicker(v.days, d => { v.days = d; every.setAttribute('aria-pressed', String(d.length === 7)); }), every = chip('Every day', v.days.length === 7, () => { v.days = v.days.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; week.set(v.days); every.setAttribute('aria-pressed', String(v.days.length === 7)); });
     what.oninput = () => { if (!chosen) { const a = R.areaOf(what.value); if (a !== v.area) { v.area = a; areas.set(a); tint(); } } };
     const pull = () => {   // "Run 5 km every Monday" fills in the rest by itself
@@ -248,8 +266,8 @@
     };
     const save = again => {
       if (!pull()) { what.focus(); return toast('Give it a name first.'); }
-      const item = { text: v.text, area: v.area, target: v.target, unit: v.target ? v.unit : '' }, t = today(); commit(item);
-      if (again) { v.text = ''; v.target = 0; v.days = []; chosen = false; what.value = amount.value = ''; week.set([]); every.setAttribute('aria-pressed', 'false'); what.focus(); ring(0); toast('Added: ' + item.text); ideas(); }
+      const item = { text: v.text, area: v.area, target: v.target, unit: v.target ? v.unit : '' }, t = today(); if (v.hefted) Object.assign(item, v.wm ? { w: v.w, wm: true } : { w: 0, wm: false }); commit(item);
+      if (again) { v.text = ''; v.target = 0; v.days = []; v.wm = v.hefted = false; press(heft, heft[0]); chosen = false; what.value = amount.value = ''; week.set([]); every.setAttribute('aria-pressed', 'false'); what.focus(); ring(0); toast('Added: ' + item.text); ideas(); }
       else { closeSheet(); const w = !task && k >= t && R.tooMuch(list(k), S.days, k); if (w) toast(w, [['It stays', null]]); }
       refresh();
     };
@@ -272,11 +290,12 @@
       shelf.replaceChildren(chip(AI.awake ? 'Ideas for me' : 'More', null, async e => { idea += 2; if (!AI.awake) return ideas(); const b = e.currentTarget; b.disabled = true; b.lastChild.textContent = 'Thinking…'; asked = await AI.suggest(k, [...have]); if (!asked) toast(AI.trouble || 'No answer just now. Here are others.'); if (shelf.isConnected) ideas(); }, 'spark'),
         ...src.filter(s => !have.has(R.parseTask(s.text).text)).map(s => chip(s.text, null, e => { const p = R.parseTask(s.text); edit(k, ts => { ts.push({ id: id(), text: p.text, area: s.area || D.AREAS.find(a => D.IDEAS[a].includes(s.text)) || p.area, target: p.target, unit: p.unit, progress: 0 }); }); e.currentTarget.remove(); ring(1); buzz(12); toast('Added: ' + p.text); refresh(); }, 'plus'))); };
     const move = by => { edit(k, ts => { const i = ts.findIndex(t => t.id === task.id), j = i + by; if (j >= 0 && j < ts.length) ts.splice(j, 0, ts.splice(i, 1)[0]); }); refresh(); buzz(8); };
-    const other = R.addDays(k, 1), send = copy => { const item = { text: task.text, area: task.area, target: task.target, unit: task.unit }; if (!copy) remove(k, task, true); edit(other, ts => { ts.push(Object.assign({ id: id(), progress: 0 }, item)); }); closeSheet(); refresh(); toast((copy ? 'Copied to ' : 'Moved to ') + name(other).toLowerCase().replace(/^(\w)/, c => R.between(today(), other) === 0 || R.between(today(), other) === 1 ? c : c.toUpperCase()) + '.', [['See it', () => visit(other)]]); };
+    const other = R.addDays(k, 1), send = copy => { const item = { text: task.text, area: task.area, target: task.target, unit: task.unit, ...(task.wm ? { w: task.w, wm: true } : null) }; if (!copy) remove(k, task, true); edit(other, ts => { ts.push(Object.assign({ id: id(), progress: 0 }, item)); }); closeSheet(); refresh(); toast((copy ? 'Copied to ' : 'Moved to ') + name(other).toLowerCase().replace(/^(\w)/, c => R.between(today(), other) === 0 || R.between(today(), other) === 1 ? c : c.toUpperCase()) + '.', [['See it', () => visit(other)]]); };
     const doneSoFar = task && task.target ? h('div.group', {}, h('span.label', {}, 'Done so far'), (() => { const i = h('input', { type: 'number', id: 'f-done', inputMode: 'decimal', min: 0, step: 'any', 'aria-label': 'Done so far', value: num((task.progress || 0) * task.target) }), go = () => setProgress(k, task.id, (+i.value || 0) / (v.target || task.target), null); i.onchange = go; return h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => { i.value = Math.max(0, +i.value - stepOf(task)); go(); } }, icon('minus')), i, h('button', { type: 'button', 'aria-label': 'More', onclick: () => { i.value = +i.value + stepOf(task); go(); } }, icon('plus'))); })()) : null;
     openSheet(task ? 'Change it' : k === today() ? 'What will you do?' : 'For ' + name(k, true), h('form', { onsubmit: e => { e.preventDefault(); save(); } }, what), areas,
       task ? null : h('div.group', {}, h('span.label', {}, 'Tap to add'), shelf), doneSoFar,
-      h('details.more', { open: !!task }, h('summary', {}, 'Amount and repeat'), h('div.group', {}, h('span.label', {}, 'How much'), h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => bump(-1) }, icon('minus')), amount, h('button', { type: 'button', 'aria-label': 'More', onclick: () => bump(1) }, icon('plus'))), h('div.chips', {}, units), custom),
+      h('details.more', { open: !!task }, h('summary', {}, 'Amount, weight and repeat'), h('div.group', {}, h('span.label', {}, 'How much'), h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => bump(-1) }, icon('minus')), amount, h('button', { type: 'button', 'aria-label': 'More', onclick: () => bump(1) }, icon('plus'))), h('div.chips', {}, units), custom),
+      h('div.group', {}, h('span.label', {}, 'How heavy is it?' + (task && task.w && !task.wm ? ' Rise says ' + R.weightName(task.w).toLowerCase() + '.' : '')), h('div.chips.wrap', {}, heft)),
       h('div.group', {}, h('div.bar', {}, h('span.label', {}, 'Repeat on'), every), week)),
       task ? [h('div.two', {}, btn('Move up', () => move(-1), 'sm plain', 'up'), btn('Move down', () => move(1), 'sm plain', 'down'), btn('Send to next day', () => send(false), 'sm plain', 'right'), btn('Copy to next day', () => send(true), 'sm plain', 'copy')), btn('Remove', () => { closeSheet(); remove(k, task); }, 'wide red', 'bin'), h('div.stick', {}, btn('Save', () => save(), 'wide big gold'))]
         : h('div.stick', {}, h('div.two', {}, btn('Add another', () => save(true), 'plain'), btn('Add it', () => save(), 'gold', 'plus'))));

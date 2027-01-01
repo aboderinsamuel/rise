@@ -37,4 +37,3 @@ async function ask(kind, data) {
     return { answer: JSON.parse((await r.json()).choices[0].message.content) };
   } catch (e) { console.error('model', e.name); return { trouble: e.name + ' ' + e.message }; }
 }
-module.exports.ask = ask;

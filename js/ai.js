@@ -51,6 +51,14 @@
       return { text, tasks: (Array.isArray(r.tasks) ? r.tasks : []).map(t => clean(t, 90)).filter(Boolean).slice(0, 3), remember: (RiseStore.profile || {}).remember === false ? '' : clean(r.remember, 160) };
     },
 
+    // How heavy these are, for the ones plain rules can't tell. Null if nobody answered.
+    async weigh(tasks) {
+      const r = await ask('weigh', 'Weigh each task for an ordinary adult from 5 to 120 in steps of 5: minutes of real effort, raised when it is hard or takes courage or self-control, lowered when easy. Drink water 5, call mum 15, laundry 25, cook dinner 40, gym session 75, finish a tax return 100. Return every task exactly once. Reply only with JSON: {"tasks":[{"n":0,"task":"...","minutes":30,"weight":30}]}', { tasks: tasks.map((task, n) => ({ n, task })) }, 15000);
+      if (!r || !Array.isArray(r.tasks)) return null; const out = {};
+      r.tasks.forEach(t => { if (t && typeof tasks[t.n] === 'string' && Number.isFinite(t.weight)) out[tasks[t.n]] = Math.max(5, Math.min(120, Math.round(t.weight / 5) * 5)); });
+      const got = Object.values(out); return got.length > 5 && new Set(got).size === 1 ? null : out;   // the same answer for everything is no answer
+    },
+
     async read(note, tasks) {
       const p = RiseStore.profile || {};
       const r = await ask('read', 'The user is telling you how their day went. Work out how much of each task they did, from 0 to 1. Only include tasks the note speaks about. Then reply in one sentence under 16 words. If, and only if, the note reveals a lasting fact worth knowing on future days, put it in "remember" as one short sentence; otherwise null. Reply only with JSON: {"updates":[{"index":0,"progress":0.5}],"reply":"...","remember":null}',

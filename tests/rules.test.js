@@ -134,3 +134,15 @@ test('what the app tells people about Elo is true', () => {
   assert.equal(c(40).level, R.climb(play(40, () => full), at(0), at(39)).by[at(39)].level); assert(R.eloAt(c(40).level) <= c(40).points && R.eloAt(c(40).level + 1) > c(40).points);
   const days = play(3, () => full); assert(R.climb(days, at(0), at(4)).by[at(3)].gain <= -15);
 });
+test('tasks are weighed by what they take', () => {
+  const w = raw => R.weigh(R.parseTask(raw)), is = (raw, lo, hi) => { const x = w(raw); assert(x.sure && x.w >= lo && x.w <= hi, raw + ' ' + JSON.stringify(x)); };
+  is('Run 5 km', 45, 55); is('Walk 5 km', 35, 45); is('Read 20 pages', 30, 40); is('Read 2 pages', 5, 5); is('Study 60 min', 70, 80); is('Study for 2 hours', 120, 120); is('Walk 30 min', 15, 25); is('Gym 1 hour', 85, 95); is('Drink 8 glasses', 5, 10); is('50 push-ups', 10, 15); is('Cycle 20 km', 75, 85); is('Walk 10000 steps', 55, 65);
+  for (const raw of ['Finish my tax return', 'No sugar for 24 hours', 'Sleep 8 hours', 'Fast 16 hours', 'Call mum', 'Be kind', '']) assert(!w(raw).sure, raw);
+  for (const x of [{}, { text: 'x', target: 3, unit: 'constructor' }, { text: 'x', target: 1e9, unit: 'min' }]) { const g = R.weigh(x).w; assert(g >= 5 && g <= 120); }
+});
+const USUAL = 257;   // what this day paid before tasks had weights
+test('a heavy task pays more than a light one, and old days are not rescored', () => {
+  const t = (w, progress) => ({ text: 'a', area: 'mind', progress, ...(w ? { w } : {}) }), pay = (...ts) => R.score({ prayed: true, closed: true, tasks: ts }).base;
+  assert(pay(t(100, 1), t(5, 0)) > pay(t(100, 0), t(5, 1)) + 10); assert(pay(t(60, 1)) > pay(t(10, 1))); assert(pay(t(120, 1), t(120, 1)) <= 40);
+  assert.equal(pay(t(0, 1), t(0, 1)), pay({ ...t(0, 1), text: 'b' }, t(0, 1))); assert.equal(Math.round(R.score(usual).base * 10), USUAL);
+});

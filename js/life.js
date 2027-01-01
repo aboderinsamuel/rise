@@ -21,7 +21,7 @@
     say('Now: ' + wd(today) + ' ' + today + (now ? ', ' + now : '') + '. First day in Rise: ' + start + ' (day ' + (R.between(start, today) + 1) + '). Today is not over, so do not count it as missed.');
     head('Where they stand');
     say('Level ' + c.level + ', ' + c.points + ' Elo, ' + c.next + ' to the next level. Good days in a row: ' + c.run + ', longest ever ' + c.longest + '. Total good days: ' + s.good + '. Rank: ' + D.RANKS[at].name + '.' + (next ? ' Next rank: ' + next.name + ', needs level ' + next.level + ' and ' + next.need + ' good days, 10 of them in the last 14 (now ' + s.recent + ').' : ' That is the highest rank.'));
-    say('A good day is prayer plus ' + ({ most: 'more than half the tasks', all: 'every task', one: 'one finished task' })[rule] + '. A day pays up to 40 Elo (prayer 5, tasks done 10, time put in 15, all four areas 5, closing the day 5), more with good days in a row. An empty day costs at least 15 and halves the streak. Everyone starts at 1,000 and cannot fall below it.');
+    say('A good day is prayer plus ' + ({ most: 'more than half the tasks', all: 'every task', one: 'one finished task' })[rule] + '. A day pays up to 40 Elo (prayer 5, tasks done 10, effort 15, all four areas 5, closing the day 5), heavier tasks pay more, and it all pays more with good days in a row. An empty day costs at least 15 and halves the streak. Everyone starts at 1,000 and cannot fall below it.');
     head('How it has gone, up to yesterday');
     if (yest < start) say('This is their first day. There is no history yet.');
     else {
@@ -40,7 +40,7 @@
     head('What they asked to be remembered'); say((p.remember === false ? [] : p.memory || []).map(m => '- ' + one(m, 200)).join('\n') || 'Nothing yet.');
     const line = k => { const d = days[k] || {}, ts = k >= today ? R.tasksOn(days, p.habits, k, today) : d.tasks || [], note = d.note != null ? d.note : (d.notes || []).join(' ');
       if (!d.prayed && !ts.length && !note) return wd(k) + ' ' + k + ': nothing recorded';
-      return wd(k) + ' ' + k + (k > today ? ' (planned)' : (k === today ? ' (today, so far)' : R.isGood(d, rule) ? ' (good day)' : '') + (d.prayed ? ', prayed' : ', no prayer') + (d.closed ? ', closed' : '')) + ': ' + (ts.map(t => one(t.text, 120) + amount(t) + ' ' + (did(t) >= 1 ? 'DONE' : did(t) ? Math.round(did(t) * 100) + '%' : 'not done')).join('; ') || 'no tasks') + (note ? '. Journal: "' + one(note, 1500) + '"' : ''); };
+      return wd(k) + ' ' + k + (k > today ? ' (planned)' : (k === today ? ' (today, so far)' : R.isGood(d, rule) ? ' (good day)' : '') + (d.prayed ? ', prayed' : ', no prayer') + (d.closed ? ', closed' : '')) + ': ' + (ts.map(t => one(t.text, 120) + amount(t) + (t.w ? ' [' + R.weightName(t.w).toLowerCase() + ']' : '') + ' ' + (did(t) >= 1 ? 'DONE' : did(t) ? Math.round(did(t) * 100) + '%' : 'not done')).join('; ') || 'no tasks') + (note ? '. Journal: "' + one(note, 1500) + '"' : ''); };
     const soon = Object.keys(days).filter(k => k > today && (days[k].tasks || []).length).sort().slice(0, 14);
     if (soon.length) { head('Planned ahead'); soon.forEach(k => say(line(k))); }
     head('Every day, newest first'); let size = out.join('\n').length;
