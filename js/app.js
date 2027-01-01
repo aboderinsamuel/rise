@@ -133,7 +133,7 @@
   let last = null;
   const signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
   const toNext = c => c.next.toLocaleString('en-GB') + ' to go';
-  const eloBar = (c, right, cls) => { const el = h('button.elo', { type: 'button', class: cls, style: '--p:' + c.into, onclick: eloSheet }); el.fill = (c, right) => { el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), c.run ? h('span.fire.lit', {}, icon('flame'), String(c.run)) : '', h('span.up', {}, right), h('i')); el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo, streak ' + c.run + '. How it works.'); }; el.fill(c, right); return el; };
+  const eloBar = (c, right, cls) => { const el = h('button.elo', { type: 'button', class: cls, style: '--p:' + c.into, onclick: eloSheet }); el.fill = (c, right) => { el.style.setProperty('--p', c.into); el.replaceChildren(h('b', {}, 'Level ' + c.level), h('span', {}, c.points.toLocaleString('en-GB') + ' Elo'), c.run ? h('span.fire.lit', {}, icon('flame'), String(c.run)) : '', h('span.up', {}, right), icon('right'), h('i')); el.setAttribute('aria-label', 'Level ' + c.level + ', ' + c.points + ' Elo, streak ' + c.run + '. How it works.'); }; el.fill(c, right); return el; };
   // Levels are counted this way since January 2027. The first look under new rules is not a promotion.
   const RULES = 2, levelled = c => { if (S.demo) return false; if (P().level == null || P().eloRules !== RULES) { S.saveProfile({ level: c.level, eloRules: RULES }); return false; } if (c.level <= P().level) return false; S.saveProfile({ level: c.level }); return true; };
   function elo() {
@@ -150,14 +150,28 @@
   const toward = (next, c, s) => h('div.meters.quest', {}, [['Level', c.level, next.level], ['Good days', s.good, next.need]].map(([w, n, of]) => h('div', {}, h('span', {}, w), h('i', { style: '--p:' + Math.min(1, n / of) }), h('b', {}, n >= of ? icon('check') : n + ' of ' + of))));
   const almost = (next, c, s) => c.level >= next.level && s.good >= next.need;
   const HOLD = 'You have both. Keep 10 good days in two weeks and it’s yours.';
+  const ENOUGH = { most: 'finish more than half your tasks', all: 'finish every task', one: 'finish one task' };
+  // The whole game in one look. Every number here comes from the rules themselves.
+  const guide = () => h('div.guide', {}, [
+    [R.eloAt(1).toLocaleString('en-GB'), 'Everyone starts here. You can’t fall below it.'],
+    ['+40', 'The most a day pays by itself: ' + Object.keys(R.MOST).map(k => FROM[k].toLowerCase() + ' ' + R.MOST[k]).join(', ') + '.'],
+    [icon('flame'), 'Good days in a row pay more each time, up to 100 a day. Every seventh adds 25.'],
+    [icon('check'), 'A good day: pray and ' + ENOUGH[rule()] + '.'],
+    ['−15', 'An empty day costs at least this, and halves your streak.'],
+    ['∞', 'There is no top. A perfect year ends near 38,000.']
+  ].map(([n, w]) => h('div', {}, h('b', {}, n), h('span', {}, w))));
+  const ladder = at => h('div.ladder', {}, D.RANKS.map((r, i) => h('div', { class: i <= at ? 'got' : '' }, h('b', {}, r.name), h('span', {}, i ? 'Level ' + r.level + ' (' + R.eloAt(r.level).toLocaleString('en-GB') + ' Elo) and ' + r.need + ' good days' : 'Where everyone starts'), i <= at ? icon('check') : null)));
+  const met = () => { if (!P().met && !S.demo) S.saveProfile({ met: true }); };
   function eloSheet() {
-    const c = climb(), k = sel > today() ? today() : sel, d = c.by[k] || { gain: 0 }, s = place(), at = seen(), next = D.RANKS[at + 1], got = receipt(c, k);
-    openSheet('Level ' + c.level, h('p', {}, c.next + ' Elo to level ' + (c.level + 1) + '.'),
+    const c = climb(), k = sel > today() ? today() : sel, d = c.by[k] || { gain: 0 }, s = place(), at = seen(), next = D.RANKS[at + 1], got = receipt(c, k), fresh = !P().met; met();
+    const how = h('details.more', { open: fresh }, h('summary', {}, 'How Elo works'), guide());
+    openSheet('Level ' + c.level, h('p', {}, c.points.toLocaleString('en-GB') + ' Elo. ' + c.next + ' more to level ' + (c.level + 1) + '.'), fresh ? how : null,
       h('div.set', {}, h('div.bar', {}, h('strong', {}, name(k)), h('strong.glow', {}, signed(d.gain))), got || h('p.soft', {}, d.gain < 0 ? 'An empty day costs Elo.' : 'Pray or finish a task to start earning.')),
       next ? h('div.set', {}, h('div.bar', {}, h('strong', {}, 'Next: ' + next.name)), toward(next, c, s), almost(next, c, s) ? h('p.soft', {}, HOLD) : null) : null,
-      h('details.more', {}, h('summary', {}, 'All ranks'), h('div.ladder', {}, D.RANKS.map((r, i) => h('div', { class: i <= at ? 'got' : '' }, h('b', {}, r.name), h('span', {}, i ? 'Level ' + r.level + ' · ' + r.need + ' good days' : 'Where you start'), i <= at ? icon('check') : null)))),
-      h('details.more', {}, h('summary', {}, 'How it works'), h('p', {}, 'Pray, do your tasks and close the day to earn Elo. Elo raises your level.'), h('p', {}, 'Good days in a row build a streak, and a streak pays more. An empty day costs Elo and halves your streak.'), h('p', {}, 'Levels and good days together unlock ranks. You never lose a level or a rank.')), btn('Back to work', closeSheet, 'wide gold'));
+      h('details.more', {}, h('summary', {}, 'All ranks'), ladder(at), h('p.soft', {}, 'Each rank unlocks a painting. You never lose a level or a rank.')), fresh ? null : how, btn('Back to work', closeSheet, 'wide gold'));
   }
+  // Said once, on the first day, then out of the way.
+  const meet = () => { const c = climb(); return h('div.set.meet', {}, h('strong', {}, 'You’re level ' + c.level + ', with ' + c.points.toLocaleString('en-GB') + ' Elo'), h('p', {}, 'Pray and do your tasks to climb. Levels and good days unlock new ranks and paintings.'), h('div.two', {}, btn('How it works', () => { eloSheet(); refresh(); }, 'sm gold'), btn('Got it', () => { met(); refresh(); }, 'sm plain'))); };
   // What is left shows on the app's icon.
   function badge() { if (!navigator.setAppBadge || S.demo) return; const d = started() && full(today()), n = !d || d.closed ? 0 : d.tasks.filter(t => !(t.progress >= 1)).length + (d.prayed ? 0 : 1); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
   // One line is enough: "Run 5 km every Monday".
@@ -186,6 +200,7 @@
     const f = focus(), cta = [];
     if (f) cta.push(btn('Back to ' + f.text, () => enter('focus'), 'wide gold', 'play'));
     if (k <= t && !d.prayed) cta.push(btn('Pray', () => enter('pray'), 'wide big gold', 'flame'), btn('I already prayed', e => amen(e.currentTarget), 'wide sm plain'));
+    if (k === t && !P().met && !S.demo) cta.push(meet());
     T.cta.replaceChildren(...cta); T.cta.className = 'group'; T.cta.hidden = !cta.length;
     const live = new Set(d.tasks.map(x => x.id)); for (const [i, c] of cards) if (!live.has(i)) { c.remove(); cards.delete(i); }
     d.tasks.forEach((x, i) => { let c = cards.get(x.id); if (!c) { c = card(x); if (!first) c.classList.add('new'); cards.set(x.id, c); } c.update(x); if (T.cards.children[i] !== c) T.cards.insertBefore(c, T.cards.children[i] || null); });

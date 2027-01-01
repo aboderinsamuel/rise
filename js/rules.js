@@ -53,6 +53,7 @@
   const times = run => 1 + Math.min(15, run) / 10;
   // Level 1 costs 60, each one after costs 20 more, and it stops growing at 400.
   const cost = level => Math.min(400, 40 + 20 * level);
+  const eloAt = level => { let e = BASE; for (let l = 1; l < level; l++) e += cost(l); return e; };   // what a level takes
   const steady = day => isGood(day, 'most') && score(day).base >= 20;
   function climb(days, start, today) {
     let points = BASE, peak = BASE, level = 1, floor = BASE, run = 0, longest = 0, best = 0, bestDay = null; const by = {};
@@ -189,6 +190,6 @@
     return { prayers, done, good, amounts: Object.values(sum).map(a => ({ ...a, total: Math.round(a.total * 10) / 10 })).sort((a, b) => b.total - a.total) };
   }
 
-  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, receipt, standing, missed, verseFor, areaOf, minutes, tooMuch, readNote };
+  const api = { dayKey, tasksOn, parseTask, harvest, addDays, toDate, between, share, isGood, score, climb, eloAt, MOST, receipt, standing, missed, verseFor, areaOf, minutes, tooMuch, readNote };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseRules = api;
 })(typeof self !== 'undefined' ? self : this);

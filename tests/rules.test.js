@@ -127,3 +127,10 @@ test('the points shown for a day add up to what it paid', () => {
   }
   assert.deepEqual(R.receipt({}, { gain: -15, times: 1 }), []);
 });
+test('what the app tells people about Elo is true', () => {
+  assert.equal(R.eloAt(1), 1000); assert.equal(R.eloAt(3), 1140); assert.equal(R.eloAt(35), 11540);
+  assert.equal(Object.values(R.MOST).reduce((a, b) => a + b, 0), 40);
+  const c = n => R.climb(play(n, () => full), at(0), at(n - 1)); assert.equal(c(16).today, 100); assert.equal(c(21).today, 125); assert.equal(Math.round(c(365).points / 1000), 38);
+  assert.equal(c(40).level, R.climb(play(40, () => full), at(0), at(39)).by[at(39)].level); assert(R.eloAt(c(40).level) <= c(40).points && R.eloAt(c(40).level + 1) > c(40).points);
+  const days = play(3, () => full); assert(R.climb(days, at(0), at(4)).by[at(3)].gain <= -15);
+});
