@@ -17,7 +17,7 @@
     el.append(...kids.flat(9).filter(k => k != null && k !== false && k !== '')); return el;
   }
   const ICON = {
-    plus: 'M12 5v14M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', x: 'M6 6l12 12M18 6L6 18', minus: 'M5 12h14', play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 5.5v13M15.5 5.5v13',
+    open: 'M6 9l6 6 6-6', plus: 'M12 5v14M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', x: 'M6 6l12 12M18 6L6 18', minus: 'M5 12h14', play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 5.5v13M15.5 5.5v13',
     sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
     grid: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z', frame: 'M4 4h16v16H4zM7.5 16l3.5-4.5 2.5 3 1.5-1.8 2 3.3', me: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6',
     flame: 'M12 3c.6 3.4 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.4 2-4.5.3 1.5 1 2.3 2 2.7C10 8.5 10.5 5.5 12 3z', repeat: 'M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3',
@@ -493,7 +493,7 @@
   }
 
   /* ---------- Bible: verses, the daily quiz, notes ---------- */
-  let shelfOn = 'verses', hunt = '';
+  let shelfOn = 'read', hunt = '';
   const mine = () => B.all(S.days), shelves = () => [{ id: 'church', name: 'Church' }, { id: 'self', name: 'Thoughts' }].concat(P().pads || []);
   const notesAll = () => Object.keys(S.days).sort().reverse().flatMap(k => (S.days[k].pad || []).map(n => Object.assign({ day: k }, n))).sort((a, b) => (b.at || 0) - (a.at || 0));
   const SHELF = p => p ? 'passages' : 'memory verses';
@@ -505,10 +505,56 @@
   }
   const dropVerse = i => { for (const k in S.days) if ((S.days[k].verses || []).some(v => v.id === i)) onDay(k, 'verses', a => a.filter(v => v.id !== i)); };
   function bibleView() {
-    const base = shelfOn === 'verses' || shelfOn === 'passages'; if (!base && !shelves().some(s => s.id === shelfOn)) shelfOn = 'verses';
-    const pick = x => { shelfOn = x; hunt = ''; draw(true); }, bar = h('div.chips.wrap.shelves', {}, chip('Memory verses', shelfOn === 'verses', () => pick('verses')), chip('Passages', shelfOn === 'passages', () => pick('passages')), shelves().map(s => chip(s.name, shelfOn === s.id, () => pick(s.id))), h('button.chip', { type: 'button', 'aria-label': 'Add a section for notes', onclick: shelfSheet }, icon('plus')));
-    app.replaceChildren(h('section.board.page.bible', {}, h('h1', {}, shelfOn === 'verses' ? 'Memory verses' : shelfOn === 'passages' ? 'Passages' : shelfOn === 'church' ? 'Church notes' : shelfOn === 'self' ? 'Your thoughts' : shelves().find(s => s.id === shelfOn).name), bar, shelfOn === 'verses' || shelfOn === 'passages' ? versesPart(shelfOn === 'passages') : notesPart(shelves().find(s => s.id === shelfOn))));
+    const base = ['read', 'verses', 'passages'].includes(shelfOn); if (!base && !shelves().some(s => s.id === shelfOn)) shelfOn = 'verses';
+    const pick = x => { shelfOn = x; hunt = ''; draw(true); }, bar = h('div.chips.wrap.shelves', {}, chip('Read', shelfOn === 'read', () => pick('read')), chip('Passages', shelfOn === 'passages', () => pick('passages')), chip('Memory verses', shelfOn === 'verses', () => pick('verses')), shelves().map(s => chip(s.name, shelfOn === s.id, () => pick(s.id))), h('button.chip', { type: 'button', 'aria-label': 'Add a section for notes', onclick: shelfSheet }, icon('plus')));
+    app.replaceChildren(h('section.board.page.bible', {}, h('h1', {}, shelfOn === 'read' ? 'The Bible' : shelfOn === 'verses' ? 'Memory verses' : shelfOn === 'passages' ? 'Passages' : shelfOn === 'church' ? 'Church notes' : shelfOn === 'self' ? 'Your thoughts' : shelves().find(s => s.id === shelfOn).name), bar, shelfOn === 'read' ? readPart() : shelfOn === 'verses' || shelfOn === 'passages' ? versesPart(shelfOn === 'passages') : notesPart(shelves().find(s => s.id === shelfOn))));
     B.warm();
+  }
+  /* The whole King James Bible: find a book, a verse or any words, then read. */
+  let reading = null, seek = '';
+  const openAt = r => { reading = { b: r.b, c: r.c, v: r.v || 0, to: r.to || 0 }; if (stage === 'read') draw(); else enter('read'); };
+  const chaptersOf = b => B.SIZES[b] === 1 ? (sheet.open && closeSheet(), openAt({ b, c: 1 })) : openSheet(B.NAMES[b], h('p.about', {}, 'Choose a chapter.'), h('div.nums', {}, Array.from({ length: B.SIZES[b] }, (_, i) => h('button', { type: 'button', 'aria-label': 'Chapter ' + (i + 1), 'aria-current': reading && reading.b === b && reading.c === i + 1 ? 'true' : null, onclick: () => { closeSheet(); openAt({ b, c: i + 1 }); } }, String(i + 1)))));
+  function readPart() {
+    const last = P().reading, box = h('input.name', { type: 'text', id: 'f-seek', placeholder: 'John 3:16, or any words', maxLength: 100, autocomplete: 'off', spellcheck: false, enterKeyHint: 'search', 'aria-label': 'Find a book, a verse or any words', value: seek }), out = h('div.found', { 'aria-live': 'polite' }), books = h('div.shelf');
+    const row = (b, i) => h('button', { type: 'button', onclick: () => chaptersOf(i) }, b), put = (t, from, to) => [h('h2', {}, t), h('div.booklist', {}, B.NAMES.slice(from, to).map((b, i) => row(b, from + i)))]; let turn = 0, wait;
+    const hit = a => h('button.scripture', { type: 'button', onclick: () => openAt(a) }, h('b', {}, a.ref), h('span.words-of', {}, a.text.replace(/\n/g, ' ')));
+    const look = async now => {
+      seek = box.value; const t = ++turn, q = seek.trim(), low = q.toLowerCase(), gone = () => t !== turn || !box.isConnected; clearTimeout(wait); books.hidden = !!q; if (!q) return out.replaceChildren();
+      const r = B.parse(q); if (r) { const a = await B.find(r, true); if (!gone()) out.replaceChildren(a.text ? hit(Object.assign({}, r, { ref: a.ref, text: a.text })) : h('p.soft', {}, a.say)); return; }
+      const named = B.NAMES.map((b, i) => [b, i]).filter(([b]) => b.toLowerCase().includes(low)), list = named.length ? h('div.booklist', {}, named.map(([b, i]) => row(b, i))) : null, show = (...x) => out.replaceChildren(...[list, ...x].filter(Boolean));
+      if (low.replace(/[^a-z]/g, '').length < 3) return show(); show(h('p.soft', {}, 'Searching…'));
+      wait = setTimeout(async () => { let f; try { f = await B.search(q); } catch (e) { if (!gone()) show(h('p.soft', {}, 'I need a connection the first time you search.')); return; } if (gone()) return;
+        show(h('p.soft', {}, !f.total ? 'No verse has those words.' : f.total === 1 ? '1 verse' : f.total.toLocaleString() + ' verses' + (f.total > f.hits.length ? '. Here are the first ' + f.hits.length + '.' : '')), ...f.hits.map(hit)); }, now ? 0 : 450);
+    };
+    box.oninput = () => look(); books.append(...put('Old Testament', 0, 39), ...put('New Testament', 39, 66)); if (seek) look(true);
+    return [btn(last ? 'Carry on: ' + B.NAMES[last.b] + ' ' + last.c : 'Start with John 1', () => openAt(last || { b: 42, c: 1 }), 'wide big gold', 'book'), h('form.group', { onsubmit: e => { e.preventDefault(); box.blur(); look(true); } }, box), out, books];
+  }
+  // How the page looks is kept on this phone.
+  const look = () => { try { return Object.assign({ size: 1, night: false }, JSON.parse(localStorage.getItem('rise.read'))); } catch (e) { return { size: 1, night: false }; } };
+  const opened = {};
+  function readView() {
+    const r = reading; if (!r) return leave(); const title = B.NAMES[r.b] + ' ' + r.c, text = opened[r.b];
+    const page = h('div.scroll'), tools = h('div.tools', { hidden: true }), l = look(), head = h('div.bar', {}, h('button.x', { type: 'button', 'aria-label': 'Close the Bible', onclick: leave }, icon('x')), h('button.where', { type: 'button', 'aria-label': title + '. Choose another chapter', onclick: () => chaptersOf(r.b) }, title, icon('open')), h('button.x.aa', { type: 'button', 'aria-label': 'How the page looks', onclick: face }, 'Aa'));
+    const wear = () => { const s = app.firstChild, w = look(); s.classList.toggle('night', w.night); s.style.setProperty('--fs', [19, 22, 26, 31][w.size] + 'px'); };
+    function face() {
+      const set = x => { try { localStorage.setItem('rise.read', JSON.stringify(Object.assign(look(), x))); } catch (e) {} wear(); }, pair = (names, on, f) => { const bs = names.map((n, i) => chip(n, i === on, () => { press(bs, bs[i]); f(i); })); return h('div.chips.wrap', {}, bs); };
+      openSheet('How it looks', h('span.label', {}, 'Letters'), pair(['Small', 'Medium', 'Large', 'Huge'], look().size, i => set({ size: i })), h('span.label', {}, 'Page'), pair(['Paper', 'Night'], look().night ? 1 : 0, i => set({ night: !!i })));
+    }
+    show(head, page, tools); app.firstChild.classList.add('reader'); app.firstChild.classList.remove('near'); wear();
+    if (!text) {
+      page.append(h('div.load', { role: 'progressbar', 'aria-label': 'Loading' }, h('i')));
+      return B.load(r.b).then(t => { opened[r.b] = t; if (reading === r && page.isConnected) draw(true); }, () => { if (page.isConnected) page.replaceChildren(h('p', {}, 'I need a connection the first time you open this book.'), btn('Try again', () => draw(), 'wide big gold', 'repeat')); });
+    }
+    const ch = text[r.c - 1], was = P().reading; if (!was || was.b !== r.b || was.c !== r.c) S.saveProfile({ reading: { b: r.b, c: r.c } });
+    const kept = mine().map(v => B.parse(v.ref)).filter(x => x && x.b === r.b && x.c === r.c); let a = 0, z = 0;
+    const vs = ch.map((t, i) => { const n = i + 1, tap = () => { if (!a) a = z = n; else if (n >= a && n <= z) { if (a === z) a = z = 0; else a = z = n; } else { a = Math.min(a, n); z = Math.max(z, n); } mark(); }; return h('p.v', { role: 'button', tabIndex: 0, 'aria-pressed': 'false', class: kept.some(x => !x.v || (n >= x.v && n <= x.to)) ? 'saved' : '', onclick: tap, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } } }, h('sup', {}, String(n)), t); });
+    const picked = () => ({ b: r.b, c: r.c, v: a, to: z }), clear = () => { a = z = 0; mark(); };
+    const keep = async p => { const x = await B.find(picked(), p); if (x.say) return toast(x.say); if (!keepVerse(x, p)) return; for (let i = a; i <= z; i++) vs[i - 1].classList.add('saved'); clear(); };
+    const copy = async () => { const t = ch.slice(a - 1, z).join(' ') + '\n' + B.name(picked()) + ' (KJV)'; try { await navigator.clipboard.writeText(t); toast('Copied.'); clear(); } catch (e) { toast('It could not be copied here.'); } };
+    const mark = () => { vs.forEach((e, i) => { const on = !!a && i + 1 >= a && i + 1 <= z; e.classList.toggle('on', on); e.setAttribute('aria-pressed', String(on)); }); tools.hidden = !a; if (a) toastBox.replaceChildren(); if (a) tools.replaceChildren(h('div.bar', {}, h('b', {}, B.name(picked())), h('button.x', { type: 'button', 'aria-label': 'Clear', onclick: clear }, icon('x'))), h('div.three', {}, btn('Memorise', () => keep(false), 'gold', 'plus'), btn('Passage', () => keep(true), '', 'book'), btn('Copy', copy, '', 'copy'))); };
+    const turnTo = by => { const n = B.beside(r.b, r.c, by); return n ? btn(B.NAMES[n.b] + ' ' + n.c, () => openAt(n), by > 0 ? 'gold' : '', by > 0 ? 'right' : 'left') : null; };
+    page.append(...vs, h('div.turn', {}, turnTo(-1), turnTo(1)));
+    if (r.v) { const from = vs[r.v - 1]; r.v = 0; if (from) { for (let i = vs.indexOf(from); i < Math.max(vs.indexOf(from) + 1, Math.min(r.to, vs.length)); i++) vs[i].classList.add('found-it'); setTimeout(() => from.isConnected && scrollTo({ top: Math.max(0, from.getBoundingClientRect().top + scrollY - innerHeight * .28), behavior: 'auto' }), 30); } }
   }
   // Type "Psalm 23:4" and the words appear.
   function versesPart(p) {
@@ -787,7 +833,7 @@
   function draw(same) {
     if (busy) return; if (!started() && !stage && S.account.signed && S.account.arrived) stage = 'choose'; const on = started(), whole = (!on && stage !== 'choose') || (stage && stage !== 'choose'); if (!sel || !on) sel = today();
     root.classList.toggle('full', !!whole); tabs.hidden = !on || !!whole; if (!same) scrollTo(0, 0);
-    if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && stage === 'forgot' ? forgotView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, focus: focusView, done: doneView, ask: askView, quiz: quizView })[stage](); else ({ today: todayView, days: daysView, bible: bibleView, gallery: galleryView, you: youView })[tab]();
+    if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && stage === 'forgot' ? forgotView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, focus: focusView, done: doneView, ask: askView, quiz: quizView, read: readView })[stage](); else ({ today: todayView, days: daysView, bible: bibleView, gallery: galleryView, you: youView })[tab]();
     [...tabs.children].forEach(b => b.dataset.t && (b.dataset.t === (tab === 'gallery' ? 'you' : tab) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     if (stage === 'pray' && !calm.matches) { vigil.src = 'gif/vigil-' + hung().id + '.gif'; vigil.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => vigil.classList.add('on'))); } else if (!vigil.hidden) { vigil.classList.remove('on'); setTimeout(() => { if (stage !== 'pray') vigil.hidden = true; }, 1600); }
     if (stage !== 'pray' && stage !== 'focus') awake(false); light(); nav();

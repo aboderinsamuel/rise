@@ -2,6 +2,7 @@
 (function (root) {
   const R = root.RiseRules || require('./rules.js'), D = root.RiseData || require('./data.js');
   const NAMES = 'Genesis,Exodus,Leviticus,Numbers,Deuteronomy,Joshua,Judges,Ruth,1 Samuel,2 Samuel,1 Kings,2 Kings,1 Chronicles,2 Chronicles,Ezra,Nehemiah,Esther,Job,Psalm,Proverbs,Ecclesiastes,Song of Solomon,Isaiah,Jeremiah,Lamentations,Ezekiel,Daniel,Hosea,Joel,Amos,Obadiah,Jonah,Micah,Nahum,Habakkuk,Zephaniah,Haggai,Zechariah,Malachi,Matthew,Mark,Luke,John,Acts,Romans,1 Corinthians,2 Corinthians,Galatians,Ephesians,Philippians,Colossians,1 Thessalonians,2 Thessalonians,1 Timothy,2 Timothy,Titus,Philemon,Hebrews,James,1 Peter,2 Peter,1 John,2 John,3 John,Jude,Revelation'.split(',');
+  const SIZES = [50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];   // chapters in each book
   const SHORT = { Genesis: 'gn', Exodus: 'ex exo exod', Leviticus: 'lv', Numbers: 'nm nb', Deuteronomy: 'dt', Joshua: 'jos josh', Judges: 'jdg jdgs judg', Ruth: 'rth', '1 Samuel': '1sm 1sam', '2 Samuel': '2sm 2sam', '1 Kings': '1kgs', '2 Kings': '2kgs', '1 Chronicles': '1chr', '2 Chronicles': '2chr', Nehemiah: 'neh', Job: 'jb', Psalm: 'ps psa pss psalms', Proverbs: 'prv pro prov proverb', Ecclesiastes: 'ecc eccl eccles', 'Song of Solomon': 'song songs songofsongs sos', Isaiah: 'isa', Jeremiah: 'jer', Lamentations: 'lam', Ezekiel: 'ezk eze ezek', Daniel: 'dn dan', Hosea: 'hos', Obadiah: 'ob', Jonah: 'jon', Habakkuk: 'hab', Zephaniah: 'zep zeph', Zechariah: 'zec zech', Matthew: 'mt matt mat', Mark: 'mk mrk', Luke: 'lk luk', John: 'jn jhn', Acts: 'act actsoftheapostles', Romans: 'rm rom', '1 Corinthians': '1cor', '2 Corinthians': '2cor', Galatians: 'gal', Ephesians: 'eph', Philippians: 'phil php', Colossians: 'col', '1 Thessalonians': '1thes 1thess', '2 Thessalonians': '2thes 2thess', '1 Timothy': '1tim 1tm', '2 Timothy': '2tim 2tm', Philemon: 'phlm phm philem', Hebrews: 'heb', James: 'jas jm', '1 Peter': '1pt 1pet', '2 Peter': '2pt 2pet', '1 John': '1jn 1jhn', '2 John': '2jn 2jhn', '3 John': '3jn 3jhn', Jude: 'jud', Revelation: 'rv rev revelations' };
   const flat = s => s.toLowerCase().replace(/[^a-z0-9]/g, ''), KEYS = new Map(), LONE = new Set(['Obadiah', 'Philemon', '2 John', '3 John', 'Jude']), MAX = 12;
   NAMES.forEach((n, i) => [flat(n), ...(SHORT[n] || '').split(' ')].forEach(k => k && KEYS.set(k, i)));
@@ -101,12 +102,22 @@
   }
   // The AI's figure settles what counting words can't, but it can't wander far from them.
   const settle = (c, percent) => c.exact ? 100 : Math.max(0, Math.min(c.words.some(w => w.is === 'miss') ? 99 : 100, c.percent + 25, Math.max(c.percent - 25, Math.round(percent)))), PASS = 80;
+  // Every verse with these words: the exact phrase first, then verses that have them all. Books are read in once and kept.
+  let lines = null;
+  async function search(raw, max = 60) {
+    const q = plain(raw), phrase = ' ' + q.join(' '); if (phrase.length < 4) return { total: 0, hits: [] };
+    if (!lines) { const all = []; for (let b = 0; b < 66; b++) (await load(b)).forEach((ch, c) => ch.forEach((text, v) => all.push({ b, c: c + 1, v: v + 1, text, flat: ' ' + plain(text).join(' ') }))); lines = all; }
+    const exact = [], rest = []; for (const l of lines) if (l.flat.includes(phrase)) exact.push(l); else if (q.length > 1 && q.every(w => l.flat.includes(' ' + w))) rest.push(l);
+    return { total: exact.length + rest.length, hits: exact.concat(rest).slice(0, max).map(l => ({ b: l.b, c: l.c, v: l.v, to: l.v, ref: name(l), text: l.text })) };
+  }
+  // The chapter before or after, across books. Null at either end of the Bible.
+  function beside(b, c, by) { c += by; if (c < 1) { b--; if (b < 0) return null; c = SIZES[b]; } else if (c > SIZES[b]) { b++; c = 1; if (b > 65) return null; } return { b, c }; }
   // Brings every book onto the phone, quietly, so it all works with no connection.
   let warmed = false;
   async function warm() {
     if (warmed || !root.caches || !root.navigator || !navigator.serviceWorker) return; warmed = true;
     try { const c = await caches.open('kjv-1'); for (let b = 1; b <= 66; b++) if (!await c.match('kjv/' + b + '.json')) { const r = await fetch('kjv/' + b + '.json'); if (r.ok) await c.put('kjv/' + b + '.json', r); } } catch (e) { warmed = false; }
   }
-  const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, check, settle, PASS, bare, piece, meets, MAX, from(fn) { open = fn; books.clear(); } };
+  const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, search, beside, SIZES, check, settle, PASS, bare, piece, meets, MAX, from(fn) { open = fn; books.clear(); lines = null; } };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseBible = api;
 })(typeof self !== 'undefined' ? self : globalThis);

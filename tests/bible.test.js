@@ -50,3 +50,8 @@ test('a typed verse is compared word by word', () => {
   const V2 = D.VERSES.map(([ref, text], i) => ({ id: 'v' + i, ref, text })), t = B.quiz({ '2027-01-01': { verses: V2.concat({ id: 'p', p: true, ref: 'Psalm 23', text: 'x' }) } }, '2027-01-20', 'memory', Math.random, true); assert.equal(t.length, 5); assert(t.every(q => q.type === 'type' && !q.v.p));
   for (const v of V2) assert(B.check(v.text, v.text).exact, v.ref);
 });
+test('the whole Bible is here, in order, and can be searched', async () => {
+  let n = 0; for (let b = 0; b < 66; b++) { const t = await B.load(b); assert.equal(t.length, B.SIZES[b], B.NAMES[b]); n += t.reduce((s, c) => s + c.length, 0); } assert.equal(n, 31102);
+  let at = { b: 0, c: 1 }, seen = 0; while (at) { seen++; at = B.beside(at.b, at.c, 1); } assert.equal(seen, 1189); assert.equal(B.beside(0, 1, -1), null); assert.deepEqual(B.beside(39, 1, -1), { b: 38, c: 4 });
+  const a = await B.search('the lord is my shepherd'); assert.equal(a.hits[0].ref, 'Psalm 23:1'); assert((await B.search('loved world gave')).hits.some(h => h.ref === 'John 3:16')); assert.equal((await B.search('computer')).total, 0); assert((await B.search('love')).total > 300); assert.equal((await B.search('love')).hits.length, 60); assert.equal((await B.search('!!')).total, 0);
+});
