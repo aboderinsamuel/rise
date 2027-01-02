@@ -104,9 +104,10 @@
   const settle = (c, percent) => c.exact ? 100 : Math.max(0, Math.min(c.words.some(w => w.is === 'miss') ? 99 : 100, c.percent + 25, Math.max(c.percent - 25, Math.round(percent)))), PASS = 80;
   // Every verse with these words: the exact phrase first, then verses that have them all. Books are read in once and kept.
   let lines = null;
-  async function search(raw, max = 60) {
+  const eight = fn => { let b = 0; const one = async () => { while (b < 66) await fn(b++); }; return Promise.all(Array.from({ length: 8 }, one)); };
+  async function search(raw, max = 60, tell) {
     const q = plain(raw), phrase = ' ' + q.join(' '); if (phrase.length < 4) return { total: 0, hits: [] };
-    if (!lines) { const all = []; for (let b = 0; b < 66; b++) (await load(b)).forEach((ch, c) => ch.forEach((text, v) => all.push({ b, c: c + 1, v: v + 1, text, flat: ' ' + plain(text).join(' ') }))); lines = all; }
+    if (!lines) { let n = 0; await eight(async b => { await load(b); if (tell) tell(++n); }); const all = []; for (let b = 0; b < 66; b++) (await load(b)).forEach((ch, c) => ch.forEach((text, v) => all.push({ b, c: c + 1, v: v + 1, text, flat: ' ' + plain(text).join(' ') }))); lines = all; }
     const exact = [], rest = []; for (const l of lines) if (l.flat.includes(phrase)) exact.push(l); else if (q.length > 1 && q.every(w => l.flat.includes(' ' + w))) rest.push(l);
     return { total: exact.length + rest.length, hits: exact.concat(rest).slice(0, max).map(l => ({ b: l.b, c: l.c, v: l.v, to: l.v, ref: name(l), text: l.text })) };
   }
@@ -116,7 +117,7 @@
   let warmed = false;
   async function warm() {
     if (warmed || !root.caches || !root.navigator || !navigator.serviceWorker) return; warmed = true;
-    try { const c = await caches.open('kjv-1'); for (let b = 1; b <= 66; b++) if (!await c.match('kjv/' + b + '.json')) { const r = await fetch('kjv/' + b + '.json'); if (r.ok) await c.put('kjv/' + b + '.json', r); } } catch (e) { warmed = false; }
+    try { const c = await caches.open('kjv-1'); await eight(async i => { const u = 'kjv/' + (i + 1) + '.json'; if (!await c.match(u)) { const r = await fetch(u); if (r.ok) await c.put(u, r); } }); } catch (e) { warmed = false; }
   }
   const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, search, beside, SIZES, check, settle, PASS, bare, piece, meets, MAX, from(fn) { open = fn; books.clear(); lines = null; } };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseBible = api;

@@ -523,7 +523,7 @@
       const r = B.parse(q); if (r) { const a = await B.find(r, true); if (!gone()) out.replaceChildren(a.text ? hit(Object.assign({}, r, { ref: a.ref, text: a.text })) : h('p.soft', {}, a.say)); return; }
       const named = B.NAMES.map((b, i) => [b, i]).filter(([b]) => b.toLowerCase().includes(low)), list = named.length ? h('div.booklist', {}, named.map(([b, i]) => row(b, i))) : null, show = (...x) => out.replaceChildren(...[list, ...x].filter(Boolean));
       if (low.replace(/[^a-z]/g, '').length < 3) return show(); show(h('p.soft', {}, 'Searching…'));
-      wait = setTimeout(async () => { let f; try { f = await B.search(q); } catch (e) { if (!gone()) show(h('p.soft', {}, 'I need a connection the first time you search.')); return; } if (gone()) return;
+      wait = setTimeout(async () => { let f; try { f = await B.search(q, 60, n => { if (!gone() && n > 1) show(h('p.soft', {}, n < 66 ? 'Opening the books, ' + n + ' of 66…' : 'Searching…')); }); } catch (e) { if (!gone()) show(h('p.soft', {}, 'I need a connection the first time you search.')); return; } if (gone()) return;
         show(h('p.soft', {}, !f.total ? 'No verse has those words.' : f.total === 1 ? '1 verse' : f.total.toLocaleString() + ' verses' + (f.total > f.hits.length ? '. Here are the first ' + f.hits.length + '.' : '')), ...f.hits.map(hit)); }, now ? 0 : 450);
     };
     box.oninput = () => look(); books.append(...put('Old Testament', 0, 39), ...put('New Testament', 39, 66)); if (seek) look(true);
