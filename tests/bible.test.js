@@ -23,9 +23,10 @@ test('the built-in verses match the Bible', async () => {
 });
 test('the daily quiz asks what is due, and learns from the answers', () => {
   let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, V = D.VERSES.slice(0, 8).map(([ref, text], i) => ({ id: 'v' + i, ref, text })), T = '2027-01-20';
-  assert.deepEqual(B.quiz({}, T), []); const one = B.quiz({ [T]: { verses: V.slice(0, 1) } }, T, null, rnd); assert.equal(one.length, 3); assert.equal(new Set(one.map(q => q.type)).size, 3);
+  assert.deepEqual(B.quiz({}, T), []); const one = B.quiz({ [T]: { verses: V.slice(0, 1) } }, T, null, rnd); assert.equal(one.length, 4); assert.equal(new Set(one.map(q => q.type)).size, 4); assert.equal(one[3].type, 'type');
   for (let i = 0; i < 300; i++) { const days = { '2027-01-01': { verses: V }, '2027-01-19': { quiz: { v: { v0: 1, v1: 0 } } } }, q = B.quiz(days, T, null, rnd); assert.equal(q.length, 5); assert.equal(new Set(q.map(x => x.v.id)).size, 5);
-    for (const x of q) { if (x.type === 'words') { const n = x.words.filter(w => w.hidden).length; assert(n >= 1 && n <= 13 && n < x.words.length); } else { assert.equal(x.options.filter(o => o.right).length, 1); assert.equal(new Set(x.options.map(o => o.label)).size, x.options.length); assert.equal(x.options.length, x.type === 'ref' ? 4 : 3); } } }
+    assert.equal(q.filter(x => x.type === 'type').length, 1); assert.equal(q[4].type, 'type');
+    for (const x of q) { if (x.type === 'type') continue; if (x.type === 'words') { const n = x.words.filter(w => w.hidden).length; assert(n >= 1 && n <= 13 && n < x.words.length); } else { assert.equal(x.options.filter(o => o.right).length, 1); assert.equal(new Set(x.options.map(o => o.label)).size, x.options.length); assert.equal(x.options.length, x.type === 'ref' ? 4 : 3); } } }
   const d = { '2027-01-01': { verses: V.slice(0, 7) }, '2027-01-18': { quiz: { v: { v0: 1, v1: 1 } } }, '2027-01-19': { quiz: { v: { v0: 1, v1: 0 } } } }, q = B.quiz(d, T, null, rnd).map(x => x.v.id); assert(!q.includes('v0'), 'learned yesterday, can wait');
   const k = B.known(d); assert.equal(k.v0.box, 2); assert.equal(k.v1.box, 0); assert.equal(B.level(), 'New'); assert.equal(B.streak(d, T), 2); assert.equal(B.streak({ ...d, [T]: { quiz: { v: {} } } }, T), 3); assert.equal(B.streak(d, '2027-01-25'), 0);
   assert(B.quiz(d, T, 'v3', rnd).every(x => x.v.id === 'v3')); const long = D.VERSES.map(v => v[1]).join(' '); for (let i = 0; i < 100; i++) { const n = B.piece(long, rnd).split(' ').length; assert(n >= 3 && n <= 48); }
@@ -35,8 +36,17 @@ test('passages hold whole chapters, and are quizzed without missing words', asyn
   let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, T = '2027-01-20', P = [ps, be, await B.find('Romans 8:31-39', true)].map((x, i) => ({ id: 'p' + i, p: true, ...x })), V = D.VERSES.slice(0, 9).map(([ref, text], i) => ({ id: 'v' + i, ref, text })), days = { '2027-01-01': { verses: V.concat(P) } };
   for (let i = 0; i < 300; i++) {
     const q = B.quiz(days, T, null, rnd); assert.equal(q.length, 5); assert(q.some(x => x.v.p) && q.some(x => !x.v.p), 'both kinds');
-    for (const x of q.concat(B.quiz(days, T, 'passages', rnd))) if (x.v.p) { assert.notEqual(x.type, 'words'); assert(x.show.split(' ').length <= 48 && x.v.text.includes(x.show)); for (const o of x.options) if (!o.right && x.type === 'ref') assert(!B.meets(o.label, x.v.ref), o.label + ' / ' + x.v.ref); }
+    for (const x of q.concat(B.quiz(days, T, 'passages', rnd))) if (x.v.p) { assert(!['words', 'type'].includes(x.type)); assert(x.show.split(' ').length <= 48 && x.v.text.includes(x.show)); for (const o of x.options) if (!o.right && x.type === 'ref') assert(!B.meets(o.label, x.v.ref), o.label + ' / ' + x.v.ref); }
   }
   assert(B.quiz(days, T, 'passages', rnd).every(x => x.v.p)); assert(B.quiz(days, T, 'memory', rnd).every(x => !x.v.p)); assert.equal(B.quiz({ [T]: { verses: P.slice(0, 1) } }, T, null, rnd).length, 2);
   assert(B.meets('Psalm 23', 'Psalm 23:4') && B.meets('John 3:14–16', 'John 3:16') && !B.meets('John 3:16', 'John 3:17') && !B.meets('John 3:16', '1 John 3:16'));
+});
+test('a typed verse is compared word by word', () => {
+  const V = 'The LORD is my shepherd; I shall not want.', is = s => B.check(V, s), miss = c => c.words.filter(w => w.is !== 'ok').map(w => w.w + ':' + w.is);
+  for (const s of [V, 'the lord is my shepherd i shall not want', 'Psalm 23:1 The Lord is my shepherd,\nI shall not want']) assert.deepEqual([is(s).percent, is(s).exact], [100, true], s);
+  const sp = is('the lord is my sheperd i shall not want'); assert(!sp.exact && sp.percent >= 95); assert.deepEqual(miss(sp), ['shepherd;:near']); assert.equal(B.settle(sp, 100), 100);
+  const no = is('the lord is my shepherd i shall want'); assert.deepEqual(miss(no), ['not:miss']); assert(no.percent < 100 && no.percent > 80); assert.equal(B.settle(no, 100), 99); assert(B.settle(no, 60) < B.PASS);
+  assert.equal(is('').percent, 0); assert.equal(is('!!! 12').percent, 0); assert(is('for god so loved the world that he gave').percent < 30); assert(is(V + ' ' + V).percent < 75, 'saying it twice is not perfect'); assert(B.settle(is('nothing like it'), 100) <= 40);
+  const V2 = D.VERSES.map(([ref, text], i) => ({ id: 'v' + i, ref, text })), t = B.quiz({ '2027-01-01': { verses: V2.concat({ id: 'p', p: true, ref: 'Psalm 23', text: 'x' }) } }, '2027-01-20', 'memory', Math.random, true); assert.equal(t.length, 5); assert(t.every(q => q.type === 'type' && !q.v.p));
+  for (const v of V2) assert(B.check(v.text, v.text).exact, v.ref);
 });

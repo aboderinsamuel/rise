@@ -522,7 +522,7 @@
     const save = () => { if (got && keepVerse(got, p)) draw(true); };
     box.oninput = look; if (versesPart.draft) { box.value = versesPart.draft; versesPart.draft = ''; look(); }
     const card = v => h('button.scripture', { type: 'button', onclick: () => verseCard(v) }, h('span.bar', {}, h('b', {}, v.ref), p ? null : h('small', {}, B.level(k[v.id]))), h('span.words-of', {}, v.text.replace(/\n/g, ' ')), p ? null : h('i.dots', { 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map(i => h('i', { class: k[v.id] && k[v.id].box >= i ? 'on' : '' }))));
-    return [any ? h('div.asker.quizcard', {}, h('h2', {}, q ? q.right === q.of ? 'All ' + q.of + ' right today.' : q.right + ' of ' + q.of + ' right today.' : 'Today’s quiz'), h('p', {}, run > 1 ? many(run, 'day') + ' in a row.' + (q ? '' : ' Keep it going.') : q ? 'Come back tomorrow for the next one.' : 'A few quick questions, from your memory verses and passages.'), q ? vs.length ? btn(p ? 'Practise my passages' : 'Practise my verses', () => startQuiz(p ? 'passages' : 'memory'), 'wide big gold', 'play') : null : btn('Start', () => startQuiz(), 'wide big gold', 'play')) : null,
+    return [any ? h('div.asker.quizcard', {}, h('h2', {}, q ? q.right === q.of ? 'All ' + q.of + ' right today.' : q.right + ' of ' + q.of + ' right today.' : 'Today’s quiz'), h('p', {}, run > 1 ? many(run, 'day') + ' in a row.' + (q ? '' : ' Keep it going.') : q ? 'Come back tomorrow for the next one.' : 'A few quick questions, from your memory verses and passages.'), q ? vs.length ? btn(p ? 'Practise my passages' : 'Practise my verses', () => startQuiz(p ? 'passages' : 'memory'), 'wide big gold', 'play') : null : btn('Start', () => startQuiz(), 'wide big gold', 'play'), !p && vs.length ? btn('Type them from memory', () => startQuiz('memory', true), 'wide', 'pen') : null) : null,
       h('form.group', { onsubmit: e => { e.preventDefault(); save(); } }, h('label.label', { for: 'f-ref' }, p ? 'Add a passage' : 'Add a verse'), box), out,
       vs.length ? [h('h2', {}, many(vs.length, p ? 'passage' : 'memory verse')), h('div.cards', {}, vs.map(card))] : [h('p.soft', {}, p ? 'Keep any piece of the Bible here, even a whole chapter. You don’t have to memorise it. Or tap one:' : 'Save a verse you want to know by heart. Or tap one:'), h('div.chips.wrap', {}, (p ? ['Psalm 23', 'Matthew 5:3-12', '1 Corinthians 13', 'Romans 8:31-39', 'Ephesians 6:10-18', 'John 15:1-17'] : ['John 3:16', 'Psalm 23:4', 'Philippians 4:13', 'Joshua 1:9', 'Proverbs 3:5-6', 'Romans 8:28']).map(x => chip(x.replace('-', '–'), null, () => { box.value = x; look(); })))]];
   }
@@ -532,19 +532,20 @@
   function verseCard(v) {
     const at = B.parse(v.ref), short = at && at.v && at.to - at.v < B.MAX, twin = mine().some(x => x.ref === v.ref && !!x.p !== !!v.p);
     openSheet(v.ref, h('blockquote', {}, scripture(v), h('cite', {}, 'King James Version')), btn('Quiz me on this', () => { closeSheet(); startQuiz(v.id); }, 'wide big gold', 'play'),
+      v.p ? null : btn('Type it from memory', () => { closeSheet(); startQuiz(v.id, true); }, 'wide', 'pen'),
       twin || (v.p && !short) ? null : btn(v.p ? 'Move to memory verses' : 'Move to passages', async () => { let x = v; if (!v.p) { const a = await B.find(v.ref, true).catch(() => null); if (a && a.text) x = Object.assign({}, v, { text: a.text }); } const ok = shift(x, !v.p); closeSheet(); draw(true); if (ok) toast(v.ref + ' is now in your ' + SHELF(!v.p) + '.'); }, 'wide plain', 'right'),
       btn('Remove', () => { closeSheet(); dropVerse(v.id); draw(true); toast('Removed ' + v.ref, [['Undo', () => { onDay(v.day, 'verses', a => a.concat(Object.assign({ id: v.id, ref: v.ref, text: v.text, at: v.at }, v.p ? { p: true } : null))); draw(true); }]]); }, 'wide red', 'bin'));
   }
 
   // Five questions. What you miss comes round again, and sooner on later days.
   let test = null;
-  function startQuiz(only) { const qs = B.quiz(S.days, today(), only); if (!qs.length) return go('bible'); test = { qs, i: 0, n: qs.length, right: 0, by: {}, day: today(), count: !only && !day(today()).quiz, only }; enter('quiz'); }
-  function answered(q, ok) { if (q.again) return; if (ok) test.right++; else test.qs.push(Object.assign({}, q, { again: true })); test.by[q.v.id] = ok && test.by[q.v.id] !== 0 ? 1 : 0; }
+  function startQuiz(only, typed) { const qs = B.quiz(S.days, today(), only, Math.random, typed); if (!qs.length) return go('bible'); test = { qs, i: 0, n: qs.length, right: 0, by: {}, day: today(), count: !only && !day(today()).quiz, only, typed, marks: [] }; enter('quiz'); }
+  function answered(q, ok) { if (q.again) return; if (ok) test.right++; else test.qs.push(Object.assign({}, q, { again: true, draft: '' })); test.by[q.v.id] = ok && test.by[q.v.id] !== 0 ? 1 : 0; }
   function quizView() {
     if (!test) return leave(); const q = test.qs[test.i], out = () => { test = null; leave(); };
     const top = h('div.bar', {}, h('button.glass', { type: 'button', 'aria-label': 'Leave the quiz', onclick: out }, icon('x')), h('div.pips', { role: 'img', 'aria-label': 'Question ' + Math.min(test.i + 1, test.qs.length) + ' of ' + test.qs.length }, test.qs.map((_, i) => h('i', { class: i < test.i ? 'on' : i === test.i ? 'now' : '' }))));
     if (!q) return quizEnd(out);
-    const next = btn('Next', () => { test.i++; draw(); }, 'wide big gold', 'right'), foot = h('div.group'), done = ok => { foot.replaceChildren(h('p.verdict', { role: 'status' }, ok ? 'Right.' : 'Not quite. You’ll see it again.'), next); foot.scrollIntoView({ block: 'end', behavior: calm.matches ? 'auto' : 'smooth' }); };
+    const next = btn('Next', () => { test.i++; draw(); }, 'wide big gold', 'right'), foot = h('div.group'), done = (ok, word) => { foot.replaceChildren(h('p.verdict', { role: 'status' }, word || (ok ? 'Right.' : 'Not quite.' + (q.again ? '' : ' You’ll see it again.'))), next); foot.scrollIntoView({ block: 'end', behavior: calm.matches ? 'auto' : 'smooth' }); };
     const good = el => { ring(Math.min(test.i + 1, 7)); buzz(16); if (el) gild(el, 16); }, bad = el => { buzz([30, 40, 30]); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } };
     if (q.type === 'words') {
       const gaps = [], pads = h('div.words'); let i = 0, slips = 0;
@@ -556,14 +557,29 @@
       };
       show(top, h('h2', {}, 'Fill in ' + q.v.ref), text, pads, foot); app.firstChild.classList.add('study'); return deal();
     }
+    if (q.type === 'type') {
+      const box = h('textarea', { id: 'f-typed', rows: 6, maxLength: 4000, placeholder: 'Write it as you remember it', 'aria-label': 'Type out ' + q.v.ref, autocomplete: 'off', autocorrect: 'off', spellcheck: false, value: q.draft || '', oninput: () => { q.draft = box.value; face(); } });
+      const check = btn('Check it', () => mark(box.value), 'wide big gold', 'check'), skip = btn('I don’t remember it', () => mark(''), 'wide plain'), body = h('div.group', {}, box, check, skip), face = () => { check.disabled = !/[a-z]/i.test(box.value); }; face();
+      const mark = async typed => {
+        const c = B.check(q.v.text, typed); let r = null; box.blur();
+        if (typed && !c.exact && AI.awake) { box.readOnly = check.disabled = skip.disabled = true; check.lastChild.textContent = 'Grading…'; r = await AI.recite(q.v, typed, c); if (!body.isConnected || !test || test.qs[test.i] !== q) return; }
+        const pc = r ? B.settle(c, r.percent) : c.percent, ok = pc >= B.PASS, meter = h('div.grade', { style: '--p:0' }, h('strong', {}, pc + '%'), h('span', {}, pc === 100 ? 'word for word' : 'accurate')), slips = c.words.some(w => w.is !== 'ok');
+        if (!q.again) test.marks.push(pc); answered(q, ok);
+        body.replaceChildren(...[typed ? meter : null, r && r.reply ? h('p.note', {}, r.reply) : typed && !c.exact ? h('p.soft', {}, AI.trouble || (AI.awake ? 'The AI didn’t answer, so I compared the words myself.' : 'Compared word by word.')) : null,
+          h('p.verse.small.marked', {}, c.words.map(w => [w.is === 'ok' || !typed ? w.w : h('span.' + (w.is === 'miss' ? 'miss' : 'slip'), {}, w.w), ' '])), typed && slips ? h('p.soft', {}, 'Underlined: missing or not quite right.') : null, typed && !c.exact ? h('div.wrote', {}, h('b', {}, 'You wrote'), h('p', {}, typed.trim())) : null].filter(Boolean));
+        setTimeout(() => meter.style.setProperty('--p', pc / 100), 60); if (ok) good(meter); else bad(typed ? meter : null);
+        done(ok, !typed ? 'Read it slowly, out loud.' + (q.again ? '' : ' You’ll see it again.') : pc === 100 ? 'Perfect.' : ok ? 'That counts as right.' : 'Not yet. ' + B.PASS + '% counts as right.' + (q.again ? '' : ' You’ll see it again.')); scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
+      };
+      show(top, h('h2', {}, 'Type out ' + q.v.ref), body, foot); app.firstChild.classList.add('study'); return;
+    }
     const opts = h('div.group.answers', {}, q.options.map(o => h('button.offer', { type: 'button', onclick: e => { const b = e.currentTarget, all = [...opts.children]; all.forEach((x, i) => { x.disabled = true; if (q.options[i].right) x.classList.add('right'); }); answered(q, o.right); if (o.right) good(b); else { b.classList.add('wrong'); bad(b); } done(o.right); } }, h('span', {}, o.label))));
     show(top, h('h2', {}, q.type === 'ref' ? 'Where is this from?' : q.v.p ? 'How does ' + q.v.ref + ' begin?' : 'What does ' + q.v.ref + ' say?'), q.type === 'ref' ? h('p.verse.small', {}, q.show) : null, opts, foot); app.firstChild.classList.add('study');
   }
   function quizEnd(out) {
     const was = B.known(S.days), first = test.count && !day(test.day).quiz; if (first) write(test.day, { quiz: { right: test.right, of: test.n, v: test.by, at: Date.now() } }); test.count = false;
-    const now = B.known(S.days), run = B.streak(S.days, today()), all = test.right === test.n, n = h('div.clock', {}, test.right + ' of ' + test.n), moved = first ? mine().filter(v => !v.p && test.by[v.id] === 1 && B.level(now[v.id]) !== B.level(was[v.id])) : [];
-    show(h('div.space'), h('h1', {}, all ? 'Every one.' : test.right * 2 >= test.n ? 'Well kept.' : 'Keep at it.'), n, moved.length ? h('p', {}, moved.slice(0, 3).map(v => v.ref + ': ' + B.level(now[v.id]).toLowerCase()).join('. ') + '.') : h('p', {}, all ? 'You know these well.' : 'The ones you missed come back sooner.'), run > 1 ? h('p', {}, run + ' days of quizzes in a row.') : null,
-      btn('Done', out, 'wide big gold', 'check'), btn('Practise again', () => startQuiz(test.only), 'wide plain', 'repeat')); ring(all ? 4 : 2, true); if (all) setTimeout(() => n.isConnected && gild(n, 26), 200);
+    const now = B.known(S.days), run = B.streak(S.days, today()), all = test.right === test.n, mean = test.typed ? Math.round(test.marks.reduce((a, b) => a + b, 0) / test.marks.length) : 0, n = h('div.clock', {}, test.typed ? mean + '%' : test.right + ' of ' + test.n), moved = first ? mine().filter(v => !v.p && test.by[v.id] === 1 && B.level(now[v.id]) !== B.level(was[v.id])) : [];
+    show(h('div.space'), h('h1', {}, test.typed ? mean === 100 ? 'Word for word.' : all ? 'Well kept.' : 'Keep at it.' : all ? 'Every one.' : test.right * 2 >= test.n ? 'Well kept.' : 'Keep at it.'), n, moved.length ? h('p', {}, moved.slice(0, 3).map(v => v.ref + ': ' + B.level(now[v.id]).toLowerCase()).join('. ') + '.') : h('p', {}, test.typed ? 'How accurate you were' + (test.n > 1 ? ', across ' + test.n + ' verses.' : ' the first time.') : all ? 'You know these well.' : 'The ones you missed come back sooner.'), run > 1 ? h('p', {}, run + ' days of quizzes in a row.') : null,
+      btn('Done', out, 'wide big gold', 'check'), btn('Practise again', () => startQuiz(test.only, test.typed), 'wide plain', 'repeat')); ring(all ? 4 : 2, true); if (all) setTimeout(() => n.isConnected && gild(n, 26), 200);
   }
 
   function notesPart(s) {

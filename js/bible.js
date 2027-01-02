@@ -73,21 +73,40 @@
     return { type, v, show: v.p ? piece(v.text, rnd) : v.text, options: mix([v, ...wrong], rnd).map(o => ({ right: o === v, label: type === 'ref' ? o.ref : opening(o.text) })) };
   }
   // Up to five questions: what is due first, then the least known, a different kind each time. "only" is one id, or 'memory' or 'passages'.
-  function quiz(days, today, only, rnd = Math.random) {
+  // With "typed", every question is a memory verse to write out from memory.
+  function quiz(days, today, only, rnd = Math.random, typed = false) {
     const mine = all(days).map(v => Object.assign(v, { text: v.text.replace(/\s+/g, ' ') })), k = known(days), box = v => (k[v.id] ? k[v.id].box : 0), due = v => (k[v.id] ? R.addDays(k[v.id].last, WAIT[box(v)]) : '');
     const line = only && only !== 'memory' && only !== 'passages' ? mine.filter(v => v.id === only) : mix(mine.filter(v => !only || !!v.p === (only === 'passages')), rnd).sort((a, b) => (due(a) > today) - (due(b) > today) || (due(a) > today ? box(a) - box(b) : 0) || due(a).localeCompare(due(b)));
+    if (typed) return line.filter(v => !v.p).slice(0, 5).map(v => ({ type: 'type', v }));
     const others = mine.concat(D.VERSES.map(([ref, text]) => ({ ref, text }))), first = Math.floor(rnd() * 3), pick = line.slice(0, 5), out = [];
     // When there are both kinds, both are asked.
     for (const p of [true, false]) if (pick.length === 5 && !pick.some(v => !!v.p === p)) { const v = line.find(x => !!x.p === p); if (v) pick[4] = v; }
     for (let turn = 0; turn < 3 && out.length < 5; turn++) for (const [i, v] of pick.entries()) { const kinds = v.p ? KNOW : ASK; if (out.length < 5 && turn < kinds.length) out.push(question(v, kinds[(first + i + turn) % kinds.length], others, box(v), rnd)); }
+    // One memory verse is written out, last: the best known of today's, if it is short enough to type on a phone.
+    const own = pick.filter(v => !v.p && v.text.split(' ').length <= 60).sort((a, b) => box(b) - box(a))[0];
+    if (own) { if (out.length === 5) out.splice(out.map(q => q.v.id).lastIndexOf(own.id), 1); out.push({ type: 'type', v: own }); }
     return out;
   }
+  // What was typed against the verse, word by word. Each word of the verse is 'ok', 'near' (a slip of spelling) or 'miss'.
+  const plain = s => String(s || '').normalize('NFD').toLowerCase().replace(/[’‘'\u0300-\u036f]/g, '').replace(/&/g, ' and ').match(/[a-z]+/g) || [];
+  function check(text, typed) {
+    const lead = /^\s*([^:]{2,30}\d\s*:\s*\d+(?:\s*[-–]\s*\d+)?)/.exec(typed || ''); if (lead && parse(lead[1])) typed = typed.slice(lead[0].length);
+    const shown = text.split(/\s+/).filter(Boolean), want = shown.flatMap((w, at) => plain(w).map(x => ({ x, at }))), got = plain(typed).slice(0, 1200), n = want.length, m = got.length;
+    const like = (a, b) => a === b ? 1 : a.length > 3 && b.length > 3 && far(a, b) <= (a.length > 7 ? 2 : 1) ? .75 : 0;
+    const best = Array.from({ length: n + 1 }, () => new Float32Array(m + 1)); for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) { const s = like(want[i].x, got[j]); best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], s ? s + best[i + 1][j + 1] : 0); }
+    const marks = shown.map(() => 'ok'); let i = 0, j = 0, hit = 0; const miss = at => { marks[at] = 'miss'; };
+    while (i < n) { const s = j < m ? like(want[i].x, got[j]) : 0; if (s && best[i][j] === s + best[i + 1][j + 1]) { if (s < 1 && marks[want[i].at] === 'ok') marks[want[i].at] = 'near'; hit++; i++; j++; } else if (j < m && best[i][j] === best[i][j + 1]) j++; else miss(want[i++].at); }
+    const exact = n === m && want.every((w, x) => w.x === got[x]), percent = exact ? 100 : Math.min(99, Math.round(best[0][0] / (n + (m - hit) / 2) * 100));
+    return { percent, exact, words: shown.map((w, x) => ({ w, is: marks[x] })) };
+  }
+  // The AI's figure settles what counting words can't, but it can't wander far from them.
+  const settle = (c, percent) => c.exact ? 100 : Math.max(0, Math.min(c.words.some(w => w.is === 'miss') ? 99 : 100, c.percent + 25, Math.max(c.percent - 25, Math.round(percent)))), PASS = 80;
   // Brings every book onto the phone, quietly, so it all works with no connection.
   let warmed = false;
   async function warm() {
     if (warmed || !root.caches || !root.navigator || !navigator.serviceWorker) return; warmed = true;
     try { const c = await caches.open('kjv-1'); for (let b = 1; b <= 66; b++) if (!await c.match('kjv/' + b + '.json')) { const r = await fetch('kjv/' + b + '.json'); if (r.ok) await c.put('kjv/' + b + '.json', r); } } catch (e) { warmed = false; }
   }
-  const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, bare, piece, meets, MAX, from(fn) { open = fn; books.clear(); } };
+  const api = { warm, NAMES, parse, find, scan, name, load, all, known, level, streak, quiz, check, settle, PASS, bare, piece, meets, MAX, from(fn) { open = fn; books.clear(); } };
   if (typeof module !== 'undefined') module.exports = api; else root.RiseBible = api;
 })(typeof self !== 'undefined' ? self : globalThis);

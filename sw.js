@@ -1,5 +1,5 @@
 // Keeps Rise working with no connection. Raise the number with every release: that is what brings the new version to people.
-const CACHE = 'rise-16';
+const CACHE = 'rise-17';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/supabase-2.120.0.js', 'js/config.js', 'js/data.js', 'js/rules.js', 'js/store.js', 'js/ai.js', 'js/life.js', 'js/bible.js', 'js/light.js', 'js/app.js',
   'fonts/figtree.woff2', 'fonts/ebgaramond-normal.woff2', 'fonts/ebgaramond-italic.woff2', 'tex/paint.webp', 'tex/spirit.webp', 'tex/mind.webp', 'tex/body.webp', 'tex/food.webp', 'icons/icon-192.png', 'art/prodigal.jpg'];
 const LATER = ['art/shepherd.jpg', 'art/apprentice.jpg', 'art/builder.jpg', 'art/conqueror.jpg', 'art/king.jpg', 'gif/vigil-prodigal.gif'];

@@ -63,6 +63,12 @@
     async grade(note, t) {
       trouble = ''; const r = await ask('grade', 'The person tells you how one planned task went. Work out how much of it they really did, from 0 to 100 percent: what they did divided by what was planned. A reason changes nothing. Trying without doing it is 5 to 15. Use -1 if the words do not say. Then one kind, honest sentence under 14 words. Reply only with JSON: {"did":"...","percent":75,"reply":"..."}', { task: t.text, amount: t.target ? t.target + ' ' + (t.unit || 'times') : 'none given', howItWent: note }, 15000);
       return r && Number.isFinite(r.percent) && r.percent >= 0 ? { progress: Math.min(100, r.percent) / 100, reply: clean(r.reply, 160) } : null;
+    },
+
+    // A memory verse typed from memory. Null if nobody answered.
+    async recite(v, typed, c) {
+      trouble = ''; const r = await ask('recite', 'The person typed a King James Bible verse from memory. Grade how accurate it is from 0 to 100 percent against the verse. Ignore capitals, punctuation and small spelling slips. Words left out, added, swapped or modernised lower it, and a change of meaning lowers it most. Then one honest sentence under 18 words naming the main thing to fix. Reply only with JSON: {"slips":"...","percent":85,"reply":"..."}', { reference: v.ref, verse: v.text, typed, wordMatch: c.percent }, 15000);
+      return r && Number.isFinite(r.percent) && r.percent >= 0 ? { percent: r.percent, reply: clean(r.reply, 200) } : null;
     }
   };
 })();
