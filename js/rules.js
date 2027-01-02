@@ -145,6 +145,8 @@
     const s = (note || '').toLowerCase().replace(/[’]/g, "'").replace(new RegExp('\\b(' + COUNT.join('|') + ')\\b', 'g'), w => COUNT.indexOf(w)).replace(/\s+/g, ' ').trim(), is = n => ({ progress: Math.min(1, Math.max(0, n)), sure: true }), no = { progress: 0, sure: false }; let m;
     const said = SAYS.find(x => x[1].test(s.replace(/[.!,]+$/, ''))); if (said) return is(said[0]);
     const all = s.match(/\d+(?:\.\d+)?/g) || [];
+    // "Drank 6/8 glasses, took about 2 hours": the part that names the whole amount is the answer.
+    const parts = t.target ? (s.match(/\d+(?:\.\d+)? ?(?:[a-z]+ )?(?:out of|of|\/) ?(?:the |my )?\d+(?:\.\d+)?/g) || []) : []; if (parts.length === 1) { const [a, b] = parts[0].match(/\d+(?:\.\d+)?/g); if (+b === +t.target && !/\b(left|short|missed|remain)/.test(s)) return is(a / b); }
     if (all.length === 1 && (m = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent)/.exec(s)) && !/\b(left|short|missed|remain)/.test(s)) return is(m[1] / 100);
     if (all.length === 2 && (m = /(\d+(?:\.\d+)?)\s*(?:[a-z]+ )?(?:out of|of|\/)\s*(?:the |my )?(\d+(?:\.\d+)?)/.exec(s)) && +m[2] && (!t.target || +m[2] === +t.target) && !/\b(left|short|missed|remain)/.test(s)) return is(m[1] / m[2]);
     if (!t.target || all.length !== 1 || (m = /(\d+(?:\.\d+)?)\s*([a-z%':]*)/.exec(s)) === null || /\d:|%/.test(s)) return no;

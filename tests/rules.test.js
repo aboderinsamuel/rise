@@ -143,3 +143,8 @@ test('one task is graded by what was really done', () => {
   for (const n of ['', 'drank some', 'started at 6', '6pm was my last one', 'had 3 in the morning and 2 at night', "didn't drink all 8", '2 litres']) ask(water, n);
   ask(run, 'ran for 30 minutes'); ask(tax, 'did 3 forms'); ask(tax, 'not done'); ask(tax, 'almost done but stuck');
 });
+test('an amount inside a longer story still counts', () => {
+  const t = { text: 'Drink water', target: 8, unit: 'glasses' }, g = s => R.grade(s, t);
+  for (const s of ['i drank 6/8 glasses of water, took about 2 hours', 'drank 6 out of 8 by 9pm', '6 glasses of 8 in 3 hours']) assert.deepEqual(g(s), { progress: .75, sure: true });
+  for (const s of ['2 of 8 left at 9', 'felt 6/10 today', 'Took about 40 minutes']) assert.equal(g(s).sure, false);
+});

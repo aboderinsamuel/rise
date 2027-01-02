@@ -6,7 +6,7 @@ An installable web app with no build step. Put this folder on any HTTPS host and
 
 - `js/data.js`: ranks, paintings, colours, verses, ideas. `js/rules.js`: what makes a good day, repeats, adding in plain words.
 - `js/app.js`: the screens. `js/light.js`: the painting. `js/ai.js`: the AI. `js/store.js`: saving, sync and backup.
-- `sw.js`: offline. Raise `CACHE` when art, fonts or textures change.
+- `sw.js`: offline. Raise `CACHE` with every release: that is what brings the new version to people.
 
 Accounts and online saving use Supabase. Run `supabase/schema.sql` in the project's SQL editor, then put the project URL and publishable key in `js/config.js`. Never the secret key. With those empty, Rise keeps everything on the device and has no login. Changes save on the phone first and sync when there is a connection; if two phones change the same day, the newest change wins.
 

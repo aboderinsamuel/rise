@@ -8,7 +8,7 @@
   let state = blank(), col = null, onRemote = () => {}, queue = Promise.resolve();
 
   try { state = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  let full = false; const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); full = false; } catch (e) { if (!full) { full = true; setTimeout(() => onAccount('full'), 0); } } };
 
   const now = () => demo ? fake : state, save = (id, v) => { if (!demo) { mark(id); keep(); push(id, v); soon(); } };
   // Always later than what it replaces, even if a clock is wrong.

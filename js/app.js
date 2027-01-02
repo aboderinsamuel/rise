@@ -23,14 +23,14 @@
     flame: 'M12 3c.6 3.4 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.4 2-4.5.3 1.5 1 2.3 2 2.7C10 8.5 10.5 5.5 12 3z', repeat: 'M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3',
     left: 'M14.5 5.5L8 12l6.5 6.5', right: 'M9.5 5.5L16 12l-6.5 6.5', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', bin: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13', pen: 'M5 19l1-4L16.5 4.5l3 3L9 18z', moon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z',
     book: 'M4.5 5.5c3-1.2 5.5-.8 7.5.9 2-1.7 4.5-2.1 7.5-.9v13c-3-1.2-5.5-.8-7.5.9-2-1.7-4.5-2.1-7.5-.9zM12 6.4v13',
-    send: 'M12 15V4M8 8l4-4 4 4M5 13v6.5h14V13', spark: 'M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z', copy: 'M8.5 8.5H20V20H8.5zM15.5 8.5V4H4v11.5h4.5'
+    send: 'M12 15V4M8 8l4-4 4 4M5 13v6.5h14V13', dots: 'M5.5 12h.01M12 12h.01M18.5 12h.01', spark: 'M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z', copy: 'M8.5 8.5H20V20H8.5zM15.5 8.5V4H4v11.5h4.5'
   };
   const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[n]); s.append(p); return s; };
   const btn = (label, fn, cls, ic, props) => h('button.btn', Object.assign({ type: 'button', class: cls || '', onclick: fn }, props), ic && icon(ic), label);
   const chip = (label, on, fn, ic) => h('button.chip', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: fn }, ic && icon(ic), label);
   const sleep = ms => new Promise(r => setTimeout(r, ms)), id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const press = (list, el) => list.forEach(b => b.setAttribute('aria-pressed', String(b === el)));
-  const num = n => String(Math.round(n * 10) / 10), listing = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const num = n => String(Math.round(n * 10) / 10), ONE = { glasses: 'glass', pages: 'page', reps: 'rep', times: 'time', chapters: 'chapter', verses: 'verse', sets: 'set', laps: 'lap', words: 'word', miles: 'mile' }, units = (n, u) => n === 1 ? ONE[u] || u : u;
 
   /* ---------- Touch and sound ---------- */
   let ac;
@@ -78,7 +78,7 @@
   const hung = () => D.RANKS[P().hung != null && P().hung <= seen() ? P().hung : seen()];
   const climb = () => R.climb(S.days, P().start, today());
   const hour = () => new Date().getHours(), night = () => S.demo || hour() >= 18 || hour() < (P().turn == null ? 3 : P().turn);
-  const name = (k, short) => { const n = R.between(today(), k); return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : n === 1 ? 'Tomorrow' : R.toDate(k).toLocaleDateString('en-GB', short ? { weekday: 'short', day: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' }); };
+  const name = (k, short) => { const n = R.between(today(), k); return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : n === 1 ? 'Tomorrow' : R.toDate(k).toLocaleDateString('en-GB', short ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' }); };
 
   /* ---------- The painting follows the day you are looking at ---------- */
   function wear(rank) { for (const [k, v] of Object.entries(rank.colors)) root.style.setProperty('--' + k, v); document.querySelector('meta[name=theme-color]').content = rank.colors.bg; }
@@ -110,10 +110,10 @@
   }
 
   /* ---------- Finishing work ---------- */
-  function setProgress(k, tid, p, el) {
+  function setProgress(k, tid, p, el, told) {
     const was = list(k).find(t => t.id === tid), before = was ? was.progress || 0 : 0, next = Math.max(0, Math.min(1, p)); if (!was) return;
     if (k > today() && next > before) return toast(name(k) + ' has not come yet. You can plan it now and tick it then.');
-    edit(k, ts => { const t = ts.find(t => t.id === tid), g = R.grade(t.said, t); t.progress = next; if (g.sure && Math.abs(g.progress - next) > .02) delete t.said; });   // "drank 6" goes once it is 7
+    edit(k, ts => { const t = ts.find(t => t.id === tid), g = R.grade(t.said, t); t.progress = next; if (!told) delete t.told; if (g.sure && Math.abs(g.progress - next) > .02) delete t.said; });   // "drank 6" goes once it is 7
     if (next >= 1 && before < 1) {
       const d = list(k), done = d.filter(t => t.progress >= 1).length, all = done === d.length; ring(done - 1, all && d.length > 1); buzz(all ? [18, 60, 18, 60, 40] : 22); if (el) { gild(el, all ? 34 : 16); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
       if (all && d.length > 1) toast(day(k).prayed ? 'You kept your word. All of it.' : 'All the work is done. Pray, and the day counts.');
@@ -123,19 +123,35 @@
   const stepOf = t => t.target <= 12 ? 1 : t.target <= 60 ? 5 : t.target <= 300 ? 10 : Math.round(t.target / 20);
   const add = (t, sign) => (Math.round((t.progress || 0) * t.target * 10) / 10 + sign * stepOf(t)) / t.target;
 
+  // A tap on the circle. If that covers over something you told Rise, you can take it back.
+  function toggle(t, el) {
+    const k = sel, had = { progress: t.progress || 0, said: t.said, told: t.told }, next = had.progress >= 1 ? 0 : 1; setProgress(k, t.id, next, el); if (k > today()) return;
+    if (had.said || (had.progress > 0 && had.progress < 1)) toast(next ? 'Marked as done.' : 'Marked as not done.', [['Undo', () => { edit(k, ts => { const x = ts.find(y => y.id === t.id); if (!x) return; x.progress = had.progress; for (const f of ['said', 'told']) had[f] ? x[f] = had[f] : delete x[f]; }); refresh(); }]], 5000);
+  }
   function card(t) {
-    const c = h('article.card'), title = h('strong'), sub = h('small'), ctl = h('div.ctl'), stp = h('button.step', { type: 'button' }), tk = h('button.tick', { type: 'button', role: 'checkbox' }, icon('check'));
-    let now = t; const open = h('button.open', { type: 'button', onclick: () => editor(now) }, title, sub), told = h('span'), went = h('button.went', { type: 'button', onclick: () => howItWent(now) }, icon('pen'), told);
-    stp.onclick = () => now.unit === 'min' && !(now.progress >= 1) ? startFocus(now) : setProgress(sel, now.id, add(now, 1), stp); tk.onclick = () => setProgress(sel, now.id, now.progress >= 1 ? 0 : 1, tk);
-    ctl.append(stp, tk); c.append(h('div.level'), h('div.art.ghost'), h('div.art.color'), h('div.side', {}, open, went), ctl);
+    const c = h('article.card'), title = h('strong'), sub = h('small'), pc = h('b'), stp = h('button.step', { type: 'button' }), tk = h('button.tick', { type: 'button', role: 'checkbox' }, icon('check'), pc);
+    let now = t; const open = h('button.open', { type: 'button', onclick: () => manage(now) }, title, sub), told = h('span'), went = h('button.went', { type: 'button', onclick: () => howItWent(now) }, icon('pen'), told), dots = h('button.step.menu', { type: 'button', onclick: () => manage(now) }, icon('dots'));
+    stp.onclick = () => now.unit === 'min' && !(now.progress >= 1) ? startFocus(now) : setProgress(sel, now.id, add(now, 1), stp); tk.onclick = () => toggle(now, tk);
+    c.append(h('div.art.ghost'), h('div.art.color'), open, tk, h('div.acts', {}, went, stp, dots), h('div.wipe', { 'aria-hidden': 'true' }, icon('bin'), 'Remove'));
+    swipe(c, () => remove(sel, now));
     c.update = x => {
-      now = x; const p = x.progress || 0, done = p >= 1; c.className = 'card a-' + x.area + (done ? ' done' : '') + (c.classList.contains('new') ? ' new' : ''); c.style.setProperty('--p', p); title.textContent = x.text;
-      sub.replaceChildren(x.hid ? icon('repeat') : '', x.target ? (p ? num(p * x.target) + ' of ' : '') + num(x.target) + ' ' + (x.unit || 'times') : p > 0 && !done ? 'Part done' : done ? 'Done' : AREA[x.area], x.w ? h('span.heft', {}, R.weightName(x.w)) : '');
-      stp.hidden = !x.target || done; stp.replaceChildren(icon(x.unit === 'min' ? 'play' : 'plus')); if (x.target) stp.setAttribute('aria-label', x.unit === 'min' ? 'Start a timer for ' + x.text : 'Add ' + stepOf(x) + ' ' + (x.unit || 'times'));
-      tk.setAttribute('aria-checked', done ? 'true' : p ? 'mixed' : 'false'); tk.setAttribute('aria-label', x.text); open.setAttribute('aria-label', 'Edit ' + x.text);
-      const pc = Math.round(p * 100) + '%'; went.hidden = sel > today(); told.textContent = x.said ? pc + ' · ' + x.said : p > 0 && !done ? pc + ' · How did it go?' : 'How did it go?'; went.setAttribute('aria-label', 'How did it go: ' + x.text);
+      now = x; const p = x.progress || 0, done = p >= 1, later = sel > today(); c.className = 'card a-' + x.area + (done ? ' done' : p > 0 ? ' part' : '') + (x.told && !done ? ' told' : '') + (c.classList.contains('new') ? ' new' : ''); c.style.setProperty('--p', p); title.textContent = x.text;
+      sub.replaceChildren(x.hid ? icon('repeat') : '', x.target ? (p ? num(p * x.target) + ' of ' : '') + num(x.target) + ' ' + units(x.target, x.unit || 'times') : done ? 'Done' : p > 0 ? R.gradeName(p) : x.told ? 'Not done' : AREA[x.area], x.w ? h('span.heft', {}, R.weightName(x.w)) : '');
+      pc.textContent = (p > 0 || x.told) && !done ? Math.round(p * 100) + '%' : '';
+      stp.hidden = !x.target || done || later; if (x.target) { stp.replaceChildren(x.unit === 'min' ? icon('play') : '+' + num(stepOf(x))); stp.setAttribute('aria-label', x.unit === 'min' ? 'Start a timer for ' + x.text : 'Add ' + num(stepOf(x)) + ' ' + units(stepOf(x), x.unit || 'times')); }
+      tk.setAttribute('aria-checked', done ? 'true' : p ? 'mixed' : 'false'); tk.setAttribute('aria-label', x.text + (p && !done ? ', ' + Math.round(p * 100) + '% done' : '')); open.setAttribute('aria-label', x.text + '. Edit, move or remove'); dots.setAttribute('aria-label', 'More for ' + x.text);
+      went.hidden = later; told.textContent = x.said || 'How did it go?'; went.setAttribute('aria-label', 'How did it go: ' + x.text);
     };
     return c;
+  }
+  // Slide a card to the left to remove it.
+  function swipe(c, done) {
+    let x = 0, y = 0, on = null, d = 0, just = false; const put = v => { d = v; c.style.setProperty('--sw', v + 'px'); c.classList.toggle('sure', v > 120); };
+    c.addEventListener('pointerdown', e => { just = false; if (e.pointerType === 'mouse' || !e.isPrimary) return; x = e.clientX; y = e.clientY; on = innerWidth - x < 20 ? null : 'maybe'; });
+    c.addEventListener('pointermove', e => { if (!on || !e.isPrimary) return; const dx = x - e.clientX, dy = Math.abs(e.clientY - y); if (on === 'maybe') { if (dy > 12 || dx < -12) on = null; else if (dx > 14 && dx > dy * 1.6) { on = 'yes'; c.classList.add('sliding'); try { c.setPointerCapture(e.pointerId); } catch (x) {} } } if (on === 'yes') put(Math.max(0, Math.min(dx, c.clientWidth))); });
+    const end = ok => { if (on === 'yes') { just = true; setTimeout(() => { just = false; }, 350); c.classList.remove('sliding'); const go = ok && d > 120; put(0); if (go) done(); } on = null; };
+    c.addEventListener('pointerup', () => end(true)); c.addEventListener('pointercancel', () => end(false));
+    c.addEventListener('click', e => { if (just) { just = false; e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
   /* ---------- Today ---------- */
@@ -194,7 +210,7 @@
   // Said once, on the first day, then out of the way.
   const meet = () => { const c = climb(); return h('div.set.meet', {}, h('strong', {}, 'You’re level ' + c.level + ', with ' + c.points.toLocaleString('en-GB') + ' Elo'), h('p', {}, 'Pray and do your tasks to climb. Levels and good days unlock new ranks and paintings.'), h('div.two', {}, btn('How it works', () => { eloSheet(); refresh(); }, 'sm gold'), btn('Got it', () => { met(); refresh(); }, 'sm plain'))); };
   // What is left shows on the app's icon.
-  function badge() { if (!navigator.setAppBadge || S.demo) return; const d = started() && full(today()), n = !d || d.closed ? 0 : d.tasks.filter(t => !(t.progress >= 1)).length + (d.prayed ? 0 : 1); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
+  function badge() { if (!navigator.setAppBadge || S.demo) return; const d = started() && full(today()), n = !d || d.closed ? 0 : d.tasks.filter(t => !(t.progress >= 1) && !t.told).length + (d.prayed ? 0 : 1); (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
   // One line is enough: "Run 5 km every Monday".
   function quick(raw) {
     const p = R.parseTask(raw); if (!p.text) return false; const item = { text: p.text, area: p.area, target: p.target, unit: p.unit }; let hid;
@@ -205,10 +221,10 @@
   }
   let parts = null;
   function todayView() {
-    const T = parts = { bar: h('div'), title: h('h1'), elo: eloBar(climb(), ''), week: h('div.week'), cta: h('div'), cards: h('div.cards'), add: null, end: h('div') }; cards = new Map();
+    const T = parts = { bar: h('div'), title: h('h1'), elo: eloBar(climb(), ''), week: h('div.week'), cta: h('div'), tally: h('div.tally'), cards: h('div.cards'), add: null, end: h('div') }; cards = new Map();
     const box = h('input', { type: 'text', id: 'quick', placeholder: 'Add a task, like Run 5 km', maxLength: 90, autocomplete: 'off', enterKeyHint: 'done', 'aria-label': 'Add a task' });
     T.add = h('form.quick', { onsubmit: e => { e.preventDefault(); if (!quick(box.value)) return box.focus(); box.value = ''; } }, box, h('button.x', { type: 'submit', 'aria-label': 'Add it' }, icon('plus')));
-    app.replaceChildren(h('header.hero', {}, T.bar, h('div.foot', {}, T.title, T.elo)), h('section.board', {}, T.week, T.cta, T.cards, T.add, T.end)); fill(true);
+    app.replaceChildren(h('header.hero', {}, T.bar, h('div.foot', {}, T.title, T.elo)), h('section.board', {}, T.week, T.cta, T.tally, T.cards, T.add, T.end)); fill(true);
   }
   function fill(first) { if (sel) weighDay(sel);
     const T = parts, k = sel, t = today(), d = full(k), wd = (R.toDate(k).getDay() + 6) % 7, mon = R.addDays(k, -wd);
@@ -218,17 +234,18 @@
     const line = headline(k); if (T.title.textContent !== line) T.title.textContent = line;
     elo(); badge();
     T.week.replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map(i => { const x = R.addDays(mon, i), f = full(x), sh = R.share(f), g = good(x); return h('button', { type: 'button', class: g ? 'good' : sh || f.prayed ? 'some' : '', style: '--p:' + Math.round(sh * 88 + (f.prayed ? 12 : 0)) + '%', 'aria-pressed': String(x === k), 'aria-label': name(x), onclick: () => visit(x) }, 'MTWTFSS'[i], h('i', {}, String(R.toDate(x).getDate()))); }));
-    const f = focus(), cta = [];
+    let f = focus(); if (f && !list(f.k).some(x => x.id === f.id)) { setFocus(null); f = null; } const cta = [];
     if (f) cta.push(btn('Back to ' + f.text, () => enter('focus'), 'wide gold', 'play'));
-    if (k <= t && !d.prayed) cta.push(btn('Pray', () => enter('pray'), 'wide big gold', 'flame'), btn('I already prayed', e => amen(e.currentTarget), 'wide sm plain'));
+    if (k <= t && !d.prayed) cta.push(h('div.prayrow', {}, btn('Pray', () => enter('pray'), 'big gold', 'flame'), btn('I already prayed', e => amen(e.currentTarget), 'plain')));
     if (k === t && !P().met && !S.demo) cta.push(meet());
     T.cta.replaceChildren(...cta); T.cta.className = 'group'; T.cta.hidden = !cta.length;
     const live = new Set(d.tasks.map(x => x.id)); for (const [i, c] of cards) if (!live.has(i)) { c.remove(); cards.delete(i); }
     d.tasks.forEach((x, i) => { let c = cards.get(x.id); if (!c) { c = card(x); if (!first) c.classList.add('new'); cards.set(x.id, c); } c.update(x); if (T.cards.children[i] !== c) T.cards.insertBefore(c, T.cards.children[i] || null); });
-    const n = d.tasks.length, end = []; T.cards.hidden = !n;
+    const n = d.tasks.length, end = [], whole = d.tasks.filter(x => x.progress >= 1).length, bits = d.tasks.filter(x => x.progress > 0 && x.progress < 1).length; T.cards.hidden = T.tally.hidden = !n;
+    T.tally.replaceChildren(h('b', {}, k > t ? n + (n === 1 ? ' task planned' : ' tasks planned') : whole + ' of ' + n + ' done'), bits && k <= t ? h('span', {}, bits + ' part done') : '');
     if (!n) end.push(h('div.empty', {}, h('h2', {}, k < t ? 'Nothing written here.' : 'A blank wall. Put something on it.'), btn('Show me ideas', () => editor(), 'gold', 'spark')));
     if (k <= t && n && !d.closed && (night() || (R.share(d) >= 1 && d.prayed) || k < t)) end.push(btn('Close the day', closeDay, 'wide big red', 'moon'));
-    if (k === t && d.closed) end.push(btn('Plan tomorrow', () => visit(R.addDays(t, 1)), 'wide gold', 'right'));
+    if (k === t && d.closed) end.push(btn('Plan tomorrow', () => visit(R.addDays(t, 1)), 'wide gold', 'right'), btn('Reopen today', () => { write(k, { closed: false }); refresh(); toast('Today is open again.'); }, 'wide plain', 'repeat'));
     if (k === t && !d.quiz && B.all(S.days).length) end.unshift(btn('Today’s Bible quiz', () => startQuiz(), 'wide gold', 'book'));
     T.end.replaceChildren(...end); T.end.className = 'group'; light();
   }
@@ -239,12 +256,20 @@
 
   /* ---------- Sheets ---------- */
   function openSheet(title, ...body) {
-    sheet.className = ''; sheet.replaceChildren(h('div.in', {}, h('div.top', {}, h('h2', {}, title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: closeSheet }, icon('x'))), body));
-    if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
+    sheet.className = ''; sheet.replaceChildren(h('div.in', {}, h('div.top', { onpointerdown: drag }, h('h2', {}, title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: closeSheet }, icon('x'))), body));
+    if (!sheet.open) { sheet.showModal(); sheet.focus(); } sheet.style.transform = ''; sheet.scrollTop = 0; nav();
+  }
+  // Pull a sheet down by its top to close it.
+  function drag(e) {
+    if (e.target.closest('button') || !e.isPrimary || matchMedia('(min-width: 900px)').matches) return; const y = e.clientY, top = e.currentTarget; let d = 0; try { top.setPointerCapture(e.pointerId); } catch (x) {}
+    const move = m => { d = Math.max(0, m.clientY - y); sheet.style.transition = 'none'; sheet.style.transform = 'translateY(' + d + 'px)'; }, end = u => { top.removeEventListener('pointermove', move); top.removeEventListener('pointerup', end); top.removeEventListener('pointercancel', end); sheet.style.transition = ''; if (u.type === 'pointerup' && d > 90) closeSheet(); sheet.style.transform = ''; };
+    top.addEventListener('pointermove', move); top.addEventListener('pointerup', end); top.addEventListener('pointercancel', end);
   }
   function closeSheet() { if (toastBox.parentNode === sheet) document.body.append(toastBox); if (sheet.open) sheet.close(); sheet.replaceChildren(); }
   sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
-  sheet.addEventListener('close', () => { if (toastBox.parentNode === sheet) document.body.append(toastBox); });
+  sheet.addEventListener('close', () => { if (toastBox.parentNode === sheet) document.body.append(toastBox); nav(); });
+  // The keyboard pushes a sheet up instead of covering its buttons.
+  if (window.visualViewport) { const fit = () => { const v = visualViewport, k = v.scale > 1.05 ? 0 : Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)); root.style.setProperty('--kb', (k > 80 ? k : 0) + 'px'); }; visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
 
   const areaPicker = (value, pick) => { const all = D.AREAS.map(a => h('button', { type: 'button', class: 'a-' + a, 'aria-pressed': String(a === value), onclick: e => { press(all, e.currentTarget); pick(a); } }, h('div.art.ghost'), h('div.art.color'), AREA[a])); const box = h('div.areas', {}, all); box.set = a => press(all, all[D.AREAS.indexOf(a)]); return box; };
   const dayPicker = (value, pick) => { const v = new Set(value), order = [1, 2, 3, 4, 5, 6, 0]; const bs = order.map((d, i) => h('button', { type: 'button', 'aria-label': ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d], 'aria-pressed': String(v.has(d)), onclick: e => { v.has(d) ? v.delete(d) : v.add(d); e.currentTarget.setAttribute('aria-pressed', String(v.has(d))); pick([...v].sort()); } }, 'MTWTFSS'[i])); const box = h('div.days7', {}, bs); box.set = a => { v.clear(); a.forEach(d => v.add(d)); bs.forEach((b, i) => b.setAttribute('aria-pressed', String(v.has(order[i])))); }; return box; };
@@ -253,26 +278,33 @@
   function editor(task) {
     const k = sel, habit = task && task.hid && (P().habits || []).find(x => x.id === task.hid);
     const v = { text: '', area: 'mind', target: 0, unit: 'min', ...task, days: habit ? habit.days.slice() : [] }; if (!v.unit) v.unit = 'times';
-    let chosen = !!task, idea = 0, asked = null;
+    let chosen = !!task, idea = 0, asked = null, sized = false, paced = false; const ghost = !!(task && task.ghost), DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const what = h('input.name', { type: 'text', id: 'f-name', value: v.text, placeholder: 'Run 5 km every Monday', maxLength: 90, autocomplete: 'off', enterKeyHint: 'done', 'aria-label': 'What will you do?' });
     const tint = () => { sheet.className = 'a-' + v.area; }, areas = areaPicker(v.area, a => { v.area = a; chosen = true; tint(); ideas(); });
     const amount = h('input', { type: 'number', id: 'f-amount', inputMode: 'decimal', min: 0, step: 'any', placeholder: 'None', 'aria-label': 'How much', value: v.target ? num(v.target) : '' });
-    amount.oninput = () => { v.target = Math.max(0, +amount.value || 0); };
-    const bump = s => { const st = v.target >= 100 ? 10 : v.target >= 10 || (v.unit === 'min' && !v.target) ? 5 : 1; v.target = Math.max(0, Math.round((v.target + s * st) * 10) / 10); amount.value = v.target || ''; };
+    amount.oninput = () => { sized = true; v.target = Math.max(0, +amount.value || 0); };
+    const bump = s => { sized = true; const st = v.target >= 100 ? 10 : v.target >= 10 || (v.unit === 'min' && !v.target) ? 5 : 1; v.target = Math.max(0, Math.round((v.target + s * st) * 10) / 10); amount.value = v.target || ''; };
     const custom = h('input', { type: 'text', id: 'f-unit', placeholder: 'Your own unit', maxLength: 16, autocomplete: 'off', 'aria-label': 'Your own unit', value: UNITS.includes(v.unit) ? '' : v.unit }); custom.hidden = UNITS.includes(v.unit);
-    const units = [...UNITS, 'Other'].map(u => chip(u, u === v.unit || (u === 'Other' && !UNITS.includes(v.unit)), e => { press(units, e.currentTarget); custom.hidden = u !== 'Other'; if (u === 'Other') { v.unit = custom.value || 'times'; custom.focus(); } else v.unit = u; })); custom.oninput = () => { v.unit = custom.value.trim() || 'times'; };
+    const kinds = [...UNITS, 'Other'].map(u => chip(u, u === v.unit || (u === 'Other' && !UNITS.includes(v.unit)), e => { sized = true; press(kinds, e.currentTarget); custom.hidden = u !== 'Other'; if (u === 'Other') { v.unit = custom.value || 'times'; custom.focus(); } else v.unit = u; })); custom.oninput = () => { v.unit = custom.value.trim() || 'times'; };
     const heft = [['Let Rise decide', 0], ...R.WEIGHTS].map(([n, w]) => chip(n, w ? !!v.wm && R.weightName(v.w) === n : !v.wm, e => { press(heft, e.currentTarget); v.wm = !!w; if (w) v.w = w; else delete v.w; v.hefted = true; }));
-    const week = dayPicker(v.days, d => { v.days = d; every.setAttribute('aria-pressed', String(d.length === 7)); }), every = chip('Every day', v.days.length === 7, () => { v.days = v.days.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; week.set(v.days); every.setAttribute('aria-pressed', String(v.days.length === 7)); });
-    what.oninput = () => { if (!chosen) { const a = R.areaOf(what.value); if (a !== v.area) { v.area = a; areas.set(a); tint(); } } };
+    const week = dayPicker(v.days, d => { paced = true; v.days = d; every.setAttribute('aria-pressed', String(d.length === 7)); }), every = chip('Every day', v.days.length === 7, () => { paced = true; v.days = v.days.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; week.set(v.days); every.setAttribute('aria-pressed', String(v.days.length === 7)); });
+    what.oninput = () => { if (!chosen) { const a = R.areaOf(what.value); if (a !== v.area) { v.area = a; areas.set(a); tint(); } } heard(); };
+    // What you type fills in the rest in front of you, until you set something yourself.
+    const note = h('p.soft', { role: 'status', hidden: true }), fresh = () => !task || what.value.trim() !== task.text;
+    const heard = () => {
+      const p = fresh() ? R.parseTask(what.value) : { days: [] }, say = [];
+      if (!sized) { const from = p.target ? p : task || {}; v.target = from.target || 0; v.unit = from.unit || 'min'; amount.value = v.target ? num(v.target) : ''; const i = UNITS.indexOf(v.unit); press(kinds, kinds[i < 0 ? UNITS.length : i]); custom.hidden = i >= 0; custom.value = i < 0 ? v.unit : ''; if (p.target) say.push(num(p.target) + ' ' + units(p.target, p.unit)); }
+      if (!paced) { v.days = p.days.length ? p.days : habit ? habit.days.slice() : []; week.set(v.days); every.setAttribute('aria-pressed', String(v.days.length === 7)); if (p.days.length) say.push(p.days.length === 7 ? 'every day' : 'every ' + p.days.map(d => DAY[d]).join(', ')); }
+      note.hidden = !say.length; note.textContent = say.length ? 'Got it: ' + say.join(', ') + '.' : '';
+    };
     const pull = () => {   // "Run 5 km every Monday" fills in the rest by itself
-      const p = R.parseTask(what.value); if (!p.text) return null;
-      if (p.target) { v.target = p.target; v.unit = p.unit; } if (p.days.length) v.days = p.days; if (!chosen) v.area = p.area; v.text = p.target || p.days.length ? p.text : what.value.trim(); return v;
+      if (!fresh()) { v.text = task.text; return v; } const p = R.parseTask(what.value); if (!p.text) return null; if (!chosen) v.area = p.area; v.text = p.target || p.days.length ? p.text : what.value.trim(); return v;
     };
     const save = again => {
       if (!pull()) { what.focus(); return toast('Give it a name first.'); }
-      const item = { text: v.text, area: v.area, target: v.target, unit: v.target ? v.unit : '' }, t = today(); if (v.hefted) Object.assign(item, v.wm ? { w: v.w, wm: true } : { w: 0, wm: false }); commit(item);
-      if (again) { v.text = ''; v.target = 0; v.days = []; v.wm = v.hefted = false; press(heft, heft[0]); chosen = false; what.value = amount.value = ''; week.set([]); every.setAttribute('aria-pressed', 'false'); what.focus(); ring(0); toast('Added: ' + item.text); ideas(); }
-      else { closeSheet(); const w = !task && k >= t && R.tooMuch(list(k), S.days, k); if (w) toast(w, [['It stays', null]]); }
+      const item = { text: v.text, area: v.area, target: v.target, unit: v.target ? v.unit : '' }, t = today(); const off = !task && v.days.length && !v.days.includes(R.toDate(k).getDay()); if (v.hefted) Object.assign(item, v.wm ? { w: v.w, wm: true } : { w: 0, wm: false }); commit(item);
+      if (again) { v.text = ''; v.target = 0; v.days = []; v.wm = v.hefted = sized = paced = false; note.hidden = true; press(heft, heft[0]); chosen = false; what.value = amount.value = ''; week.set([]); every.setAttribute('aria-pressed', 'false'); what.focus(); ring(0); toast('Added: ' + item.text); ideas(); }
+      else { closeSheet(); const w = !task && k >= t && R.tooMuch(list(k), S.days, k); if (w) toast(w, [['It stays', null]]); else if (off) toast(item.text + ' is set for its days.'); }
       refresh();
     };
     const commit = item => {
@@ -281,8 +313,9 @@
         if (habit) { const i = habits.findIndex(x => x.id === hid); habits[i] = Object.assign({}, habits[i], item, { days: v.days }); }
         else { hid = 'h' + id(); habits.push(Object.assign({ id: hid, days: v.days, from: k }, item)); }
         S.saveProfile({ habits });
-        for (const x in S.days) if (x > k) { const ts = S.days[x].tasks; if (ts.some(t => t.hid === hid)) S.saveDay(x, { tasks: ts.map(t => t.hid === hid ? Object.assign({}, t, item) : t) }); }
+        for (const x in S.days) if (x > k) { const ts = S.days[x].tasks; if (ts.some(t => t.hid === hid)) S.saveDay(x, { tasks: ts.filter(t => t.hid !== hid || t.progress > 0 || v.days.includes(R.toDate(x).getDay())).map(t => t.hid === hid ? Object.assign({}, t, item) : t) }); }
       } else if (habit) { endHabit(hid, k, true); hid = undefined; }
+      if (ghost || (!task && v.days.length && !v.days.includes(R.toDate(k).getDay()))) return;   // not one of its days
       edit(k, ts => {
         const i = task ? ts.findIndex(t => t.id === task.id) : ts.findIndex(t => hid && t.hid === hid);
         if (i >= 0) { const keep = ts[i]; ts[i] = Object.assign({}, keep, item, { hid }); if (keep.target && item.target && keep.target !== item.target) ts[i].progress = Math.min(1, (keep.progress || 0) * keep.target / item.target); }
@@ -293,52 +326,61 @@
     const ideas = () => { if (task) return; const have = new Set(list(k).map(t => t.text)); const src = asked || (chosen ? D.IDEAS[v.area] : D.AREAS.map(a => D.IDEAS[a][idea % 6]).concat(D.AREAS.map(a => D.IDEAS[a][(idea + 1) % 6]))).map(text => ({ text }));
       shelf.replaceChildren(chip(AI.awake ? 'Ideas for me' : 'More', null, async e => { idea += 2; if (!AI.awake) return ideas(); const b = e.currentTarget; b.disabled = true; b.lastChild.textContent = 'Thinking…'; asked = await AI.suggest(k, [...have]); if (!asked) toast(AI.trouble || 'No answer just now. Here are others.'); if (shelf.isConnected) ideas(); }, 'spark'),
         ...src.filter(s => !have.has(R.parseTask(s.text).text)).map(s => chip(s.text, null, e => { const p = R.parseTask(s.text); edit(k, ts => { ts.push({ id: id(), text: p.text, area: s.area || D.AREAS.find(a => D.IDEAS[a].includes(s.text)) || p.area, target: p.target, unit: p.unit, progress: 0 }); }); e.currentTarget.remove(); ring(1); buzz(12); toast('Added: ' + p.text); refresh(); }, 'plus'))); };
-    const move = by => { edit(k, ts => { const i = ts.findIndex(t => t.id === task.id), j = i + by; if (j >= 0 && j < ts.length) ts.splice(j, 0, ts.splice(i, 1)[0]); }); refresh(); buzz(8); };
-    const other = R.addDays(k, 1), send = copy => { const item = { text: task.text, area: task.area, target: task.target, unit: task.unit, ...(task.wm ? { w: task.w, wm: true } : null) }; if (!copy) remove(k, task, true); edit(other, ts => { ts.push(Object.assign({ id: id(), progress: 0 }, item)); }); closeSheet(); refresh(); toast((copy ? 'Copied to ' : 'Moved to ') + name(other).toLowerCase().replace(/^(\w)/, c => R.between(today(), other) === 0 || R.between(today(), other) === 1 ? c : c.toUpperCase()) + '.', [['See it', () => visit(other)]]); };
-    openSheet(task ? 'Change it' : k === today() ? 'What will you do?' : 'For ' + name(k, true), h('form', { onsubmit: e => { e.preventDefault(); save(); } }, what), areas,
+    openSheet(task ? 'Change it' : k === today() ? 'What will you do?' : 'For ' + name(k, true), h('form', { onsubmit: e => { e.preventDefault(); save(); } }, what), note, areas,
       task ? null : h('div.group', {}, h('span.label', {}, 'Tap to add'), shelf),
-      h('details.more', { open: !!task }, h('summary', {}, 'Amount, weight and repeat'), h('div.group', {}, h('span.label', {}, 'How much'), h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => bump(-1) }, icon('minus')), amount, h('button', { type: 'button', 'aria-label': 'More', onclick: () => bump(1) }, icon('plus'))), h('div.chips', {}, units), custom),
+      h('details.more', { open: !!task }, h('summary', {}, 'Amount, weight and repeat'), h('div.group', {}, h('span.label', {}, 'How much'), h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => bump(-1) }, icon('minus')), amount, h('button', { type: 'button', 'aria-label': 'More', onclick: () => bump(1) }, icon('plus'))), h('div.chips.wrap', {}, kinds), custom),
       h('div.group', {}, h('span.label', {}, 'How heavy is it?' + (task && task.w && !task.wm ? ' Rise says ' + R.weightName(task.w).toLowerCase() + '.' : '')), h('div.chips.wrap', {}, heft)),
       h('div.group', {}, h('div.bar', {}, h('span.label', {}, 'Repeat on'), every), week)),
-      task ? [h('div.two', {}, btn('Move up', () => move(-1), 'sm plain', 'up'), btn('Move down', () => move(1), 'sm plain', 'down'), btn('Send to next day', () => send(false), 'sm plain', 'right'), btn('Copy to next day', () => send(true), 'sm plain', 'copy')), btn('Remove', () => { closeSheet(); remove(k, task); }, 'wide red', 'bin'), h('div.stick', {}, btn('Save', () => save(), 'wide big gold'))]
+      task ? [h('div.stick', {}, btn('Save', () => save(), 'wide big gold'))]
         : h('div.stick', {}, h('div.two', {}, btn('Add another', () => save(true), 'plain'), btn('Add it', () => save(), 'gold', 'plus'))));
     tint(); ideas(); if (!task && matchMedia('(min-width: 900px)').matches) what.focus();
+  }
+  // Everything you can do with a task, one tap away.
+  function manage(task) {
+    const k = sel, here = () => list(k).some(t => t.id === task.id); if (!here()) return refresh(); const row = (ic, label, fn, cls) => h('button.row', { type: 'button', class: cls, onclick: fn }, icon(ic), h('b', {}, label));
+    const next = R.addDays(k, 1), to = R.between(today(), next) === 1 ? 'tomorrow' : R.between(today(), next) === 0 ? 'today' : name(next, true), many = list(k).length > 1;
+    const send = copy => { const t = list(k).find(x => x.id === task.id); if (!t) return closeSheet(); const was = [k, next].map(d => [d, JSON.stringify(full(d))]), item = { text: t.text, area: t.area, target: t.target, unit: t.unit, ...(t.wm ? { w: t.w, wm: true } : null) }; if (!copy) remove(k, t, true); edit(next, ts => { ts.push(Object.assign({ id: id(), progress: 0 }, item)); }); closeSheet(); refresh(); toast((copy ? 'Copied to ' : 'Moved to ') + to + '.', [['See it', () => visit(next)], ['Undo', () => { was.forEach(([d, j]) => { const x = JSON.parse(j); write(d, { tasks: x.tasks, skip: x.skip || [] }); }); refresh(); }]]); };
+    const move = by => { edit(k, ts => { const i = ts.findIndex(t => t.id === task.id), j = i + by; if (i >= 0 && j >= 0 && j < ts.length) ts.splice(j, 0, ts.splice(i, 1)[0]); }); refresh(); buzz(8); const i = list(k).findIndex(t => t.id === task.id); up.disabled = i <= 0; down.disabled = i >= list(k).length - 1; };
+    const up = btn('Move up', () => move(-1), 'sm plain', 'up'), down = btn('Move down', () => move(1), 'sm plain', 'down'), at = list(k).findIndex(t => t.id === task.id); up.disabled = at <= 0; down.disabled = at >= list(k).length - 1;
+    openSheet(task.text, h('div.rows', {}, row('pen', 'Edit', () => { const t = list(k).find(x => x.id === task.id); if (t) editor(t); }), row('right', 'Move to ' + to, () => send(false)), row('copy', 'Copy to ' + to, () => send(true))), many ? h('div.two', {}, up, down) : null,
+      task.hid ? [btn('Remove just this day', () => { closeSheet(); remove(k, task); }, 'wide plain', 'bin'), btn('Remove for good', () => { closeSheet(); remove(k, task, false, true); }, 'wide red', 'bin')] : btn('Remove', () => { closeSheet(); remove(k, task); }, 'wide red', 'bin'));
+    sheet.className = 'a-' + task.area;
   }
   function endHabit(hid, from, quietly) {
     const y = R.addDays(from, -1); S.saveProfile({ habits: (P().habits || []).map(x => x.id === hid ? Object.assign({}, x, { until: y }) : x) });
     for (const x in S.days) if (x > from) { const ts = S.days[x].tasks; if (ts.some(t => t.hid === hid && !(t.progress > 0))) S.saveDay(x, { tasks: ts.filter(t => t.hid !== hid || t.progress > 0) }); }
     if (!quietly) refresh();
   }
-  function remove(k, task, quietly) {
-    const at = JSON.stringify(full(k)), prof = JSON.stringify(P().habits || []), el = cards.get(task.id);
-    const act = () => { write(k, { tasks: list(k).filter(t => t.id !== task.id), skip: task.hid ? [...new Set((day(k).skip || []).concat(task.hid))] : day(k).skip || [] }); refresh(); };
-    if (quietly) return act(); if (el) el.classList.add('gone'); setTimeout(act, el ? 240 : 0); buzz(14);
-    const undo = ['Undo', () => { const d = JSON.parse(at); S.saveProfile({ habits: JSON.parse(prof) }); write(k, { tasks: d.tasks, skip: d.skip || [] }); refresh(); }];
-    setTimeout(() => toast('Removed ' + task.text, task.hid ? [['Every time', () => { endHabit(task.hid, k); toast('It will not come back.', [undo]); }], undo] : [undo], 9000), 260);
+  function remove(k, task, quietly, always) {
+    const at = JSON.stringify(full(k)), prof = JSON.stringify(P().habits || []), later = Object.keys(S.days).filter(x => x > k && S.days[x].tasks.some(t => task.hid && t.hid === task.hid)).map(x => [x, JSON.stringify(S.days[x].tasks)]), el = cards.get(task.id);
+    const act = () => { const f = focus(); if (f && f.id === task.id) { setFocus(null); awake(false); } write(k, { tasks: list(k).filter(t => t.id !== task.id), skip: task.hid ? [...new Set((day(k).skip || []).concat(task.hid))] : day(k).skip || [] }); if (always) endHabit(task.hid, k, true); refresh(); };
+    if (quietly) return act(); act(); buzz(14);
+    const undo = ['Undo', () => { const d = JSON.parse(at); S.saveProfile({ habits: JSON.parse(prof) }); write(k, { tasks: d.tasks, skip: d.skip || [] }); later.forEach(([x, ts]) => S.saveDay(x, { tasks: JSON.parse(ts) })); refresh(); }];
+    toast(always ? task.text + ' won’t come back.' : 'Removed ' + task.text + (task.hid ? ' for this day.' : '.'), task.hid && !always ? [['For good', () => { endHabit(task.hid, k); toast(task.text + ' won’t come back.', [undo]); }], undo] : [undo], 9000);
   }
 
   // One task, graded by how much of it was really done: an amount, a tap, or plain words.
   function howItWent(task, hint) {
-    const k = sel, t = list(k).find(x => x.id === task.id); if (!t || k > today()) return; const el = () => cards.get(t.id), unit = t.unit || 'times';
+    const k = sel, t = list(k).find(x => x.id === task.id); if (!t || k > today()) return; const el = () => cards.get(t.id) && cards.get(t.id).querySelector('.tick'), unit = t.unit || 'times';
     let p = t.progress || 0, picked = false; const first = t.said || '';
     const big = h('strong'), word = h('span'), meter = h('div.grade', { role: 'status' }, big, word);
     const say = h('textarea', { id: 'f-said', rows: 2, maxLength: 300, placeholder: t.target ? 'Did ' + num(Math.max(1, Math.floor(t.target * .75))) + ', missed the rest' : 'Got halfway, then got tired', 'aria-label': 'Or say it in your words', value: first });
     const marks = [['None', 0], ['A little', .25], ['Half', .5], ['Most', .75], ['All', 1]], taps = marks.map(([n, v]) => chip(n, false, () => { picked = true; set(v); buzz(10); }));
     const much = t.target && h('input', { type: 'number', id: 'f-did', inputMode: 'decimal', min: 0, step: 'any', 'aria-label': 'How much you did', oninput: () => { picked = true; set((+much.value || 0) / t.target, true); } });
-    const set = (v, typing) => { p = Math.max(0, Math.min(1, v)); big.textContent = Math.round(p * 100) + '%'; word.textContent = t.target ? num(p * t.target) + ' of ' + num(t.target) + ' ' + unit : R.gradeName(p); meter.style.setProperty('--p', p); taps.forEach((b, i) => b.setAttribute('aria-pressed', String(Math.abs(marks[i][1] - p) < .001))); if (much && !typing) much.value = num(p * t.target); };
+    const set = (v, typing) => { p = Math.max(0, Math.min(1, v)); big.textContent = Math.round(p * 100) + '%'; word.textContent = t.target ? num(p * t.target) + ' of ' + num(t.target) + ' ' + units(t.target, unit) : R.gradeName(p); meter.style.setProperty('--p', p); taps.forEach((b, i) => b.setAttribute('aria-pressed', String(Math.abs(marks[i][1] - p) < .001))); if (much && !typing) much.value = num(p * t.target); };
     const nudge = by => { picked = true; set((p * t.target + by * stepOf(t)) / t.target); buzz(8); };
-    say.oninput = () => { picked = false; const g = R.grade(say.value, t); if (g.sure) set(g.progress); };
+    say.oninput = () => { const g = R.grade(say.value, t); if (g.sure) { picked = false; set(g.progress); } };   // words that say how much win; other words never undo a pick
     const save = btn('Save', async () => {
       const text = say.value.replace(/\s+/g, ' ').trim(), g = R.grade(text, t); let reply = '';
       if (text && text !== first && !picked && !g.sure) {
         save.disabled = true; save.lastChild.textContent = 'Reading…'; const a = AI.awake ? await AI.grade(text, t) : null;
         if (!save.isConnected || sel !== k) return; save.disabled = false; save.lastChild.textContent = 'Save';
-        if (picked) { /* they chose while it was reading */ } else if (!a) { picked = true; return toast(AI.trouble || 'I couldn’t tell how much from that. Tap how much you did.', null, 6000); } else { set(a.progress); reply = a.reply; }
+        if (picked) { /* they chose while it was reading */ } else if (!a && p > 0) { /* keep what was there, with the new words */ } else if (!a) { picked = true; return toast(AI.trouble || 'I couldn’t tell how much from that. Tap how much you did.', null, 6000); } else { set(a.progress); reply = a.reply; }
       }
       const now = list(k).find(x => x.id === t.id); closeSheet(); if (!now) return refresh();
-      edit(k, ts => { const x = ts.find(y => y.id === t.id); if (text) x.said = text; else delete x.said; });
-      setProgress(k, t.id, p, el()); const pc = Math.round(p * 100) + '%';
-      if (reply) toast(pc + '. ' + reply, [['Change it', () => { if (sel === k) howItWent(t); }]], 9000); else if (p < 1) toast(p ? pc + ' done. It counts.' : 'Honest. Tomorrow is another chance.');
+      edit(k, ts => { const x = ts.find(y => y.id === t.id); if (text) x.said = text; else delete x.said; x.told = true; });
+      const paid = () => (climb().by[k] || { gain: 0 }).gain, was = paid(); setProgress(k, t.id, p, el(), true); const more = paid() - was, pc = Math.round(p * 100) + '%', won = more > 0 ? ' +' + more + ' Elo.' : '';
+      if (reply) toast(pc + '.' + won + ' ' + reply, [['Change it', () => { if (sel === k) howItWent(t); }]], 9000); else if (p < 1) toast(p ? pc + ' counted.' + won : 'Honest. Tomorrow is another chance.');
     }, 'wide big gold');
     openSheet('How did it go?', h('p.about', {}, t.text), meter, much ? h('div.count', {}, h('button', { type: 'button', 'aria-label': 'Less', onclick: () => nudge(-1) }, icon('minus')), much, h('button', { type: 'button', 'aria-label': 'More', onclick: () => nudge(1) }, icon('plus'))) : null,
       h('div.five', {}, taps), h('div.group', {}, h('span.label', {}, 'Or say it in your words'), say), h('div.stick', {}, save));
@@ -361,8 +403,8 @@
     const v = verse(), box = h('div.chips.wrap'), pr = () => (P().prayers || []).filter(p => !p.answered);
     const line = h('input', { type: 'text', id: 'f-prayer', maxLength: 120, autocomplete: 'off', placeholder: 'Someone or something to pray for', 'aria-label': 'Add to your prayers' });
     const fillP = () => { box.replaceChildren(...pr().map(p => chip(p.text, false, e => { const b = e.currentTarget, on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); if (on) { ring(1); buzz(10); const put = f => () => { S.saveProfile({ prayers: f(P().prayers || []) }); fillP(); }; toast(p.text, [['Answered', put(a => a.map(x => x.id === p.id ? Object.assign({}, x, { answered: true }) : x))], ['Remove', put(a => a.filter(x => x.id !== p.id))]]); } }))); box.hidden = !pr().length; }; fillP();
-    const clock = h('div.chips.wrap'), len = [1, 3, 5, 10]; let end = 0, timer;
-    const bs = len.map(m => chip(m + ' min', false, e => { press(bs, e.currentTarget); end = Date.now() + m * 6e4; clearInterval(timer); const b = e.currentTarget; const run = () => { if (!b.isConnected) return clearInterval(timer); const s = Math.max(0, Math.round((end - Date.now()) / 1000)); b.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (!s) { clearInterval(timer); b.textContent = 'Amen'; ring(2, true); buzz([20, 80, 20]); } }; run(); timer = setInterval(run, 500); })); clock.append(...bs);
+    const clock = h('div.mins'), len = [1, 3, 5, 10]; let end = 0, timer;
+    const bs = len.map(m => chip(m + ' min', false, e => { press(bs, e.currentTarget); end = Date.now() + m * 6e4; awake(true); clearInterval(timer); const b = e.currentTarget; const run = () => { if (!b.isConnected) return clearInterval(timer); const s = Math.max(0, Math.round((end - Date.now()) / 1000)); b.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (!s) { clearInterval(timer); b.textContent = 'Amen'; ring(2, true); buzz([20, 80, 20]); } }; run(); timer = setInterval(run, 500); })); clock.append(...bs);
     show(xBtn(), h('div.space'), h('h1', {}, 'Be still.'), h('p', { style: 'font:italic 500 21px/1.35 var(--serif)' }, v.text, h('br'), h('span', { style: 'font-style:normal;opacity:.8' }, v.ref)), clock, box,
       h('form', { onsubmit: e => { e.preventDefault(); const t = line.value.trim(); if (!t) return; S.saveProfile({ prayers: (P().prayers || []).concat({ id: id(), text: t }) }); line.value = ''; fillP(); } }, line), btn('Amen', e => amen(e.currentTarget), 'wide big gold', 'flame'));
   }
@@ -443,7 +485,7 @@
     const have = D.RANKS.slice(0, at + 1).map((r, i) => h('article.hang', { style: 'background-image:url(art/' + r.id + '.jpg);background-position:' + r.focus.map(f => f * 100 + '%').join(' ') }, h('h2', {}, r.name), h('p', {}, r.painter + ', ' + r.work), h('div.btns', {}, hung() === r ? btn('On your wall', null, 'sm gold', 'check', { disabled: true }) : btn('Put on my wall', () => { S.saveProfile({ hung: i }); draw(true); toast(r.name + ' is on your wall.'); }, 'sm', 'frame'), btn('Share', e => share(e, i), 'sm plain', 'send')))).reverse();
     let veil = null;
     if (next) {
-      const c = climb(), lift = Math.max(4, Math.round(Math.min(1, s.good / next.need, c.level / next.level) * 46));
+      const c = climb(), lift = Math.max(4, Math.round(Math.min(1, s.good / next.need, c.level / next.level) * 34));
       veil = h('article.hang.veil', { style: `background-image:url(art/${next.id}.jpg);background-position:50% 100%;--lift:4%` }, h('div.cloth'), h('h2', {}, next.name), almost(next, c, s) ? h('p', {}, HOLD) : toward(next, c, s), h('div', {}, btn('Go earn it', () => visit(today()), 'sm gold')));
       setTimeout(() => veil.style.setProperty('--lift', lift + '%'), 60);
     }
@@ -525,7 +567,7 @@
   }
 
   function notesPart(s) {
-    const a = notesAll().filter(n => n.kind === s.id), list = h('div.cards'), when = n => name(n.day);
+    const a = notesAll().filter(n => n.kind === s.id), list = h('div.cards'), when = n => name(n.day, true);
     const paint = () => { const w = hunt.toLowerCase(), hit = a.filter(n => !w || [n.title, n.who, n.text].join(' ').toLowerCase().includes(w)); list.replaceChildren(...hit.map(n => h('button.scripture', { type: 'button', onclick: () => noteSheet(s, n) }, h('span.bar', {}, h('b', {}, n.title || (n.text || '').split('\n')[0] || 'Untitled'), h('small', {}, when(n))), n.title || (n.text || '').includes('\n') ? h('span.words-of', {}, n.title ? n.text : n.text.slice(n.text.indexOf('\n') + 1)) : null, n.who || (n.verses || []).length ? h('span.tags', {}, n.who ? h('span', {}, n.who) : null, (n.verses || []).slice(0, 4).map(v => h('span', {}, v.ref))) : null))); if (!hit.length && a.length) list.append(h('p.soft', {}, 'Nothing with those words.')); };
     paint(); const own = (P().pads || []).some(x => x.id === s.id);
     return [btn(s.id === 'church' ? 'New church note' : s.id === 'self' ? 'Write something' : 'New note', () => noteSheet(s), 'wide big gold', 'pen'),
@@ -563,7 +605,7 @@
   const redo = fn => { draw(true); fn(); };
   function repeatSheet() {
     const habits = shown();
-    openSheet('What repeats', habits.length ? habits.map(x => h('div.line', {}, h('button.chip', { type: 'button', style: 'flex:1', onclick: () => { const t = list(today()).find(y => y.hid === x.id); sel = today(); editor(t || Object.assign({}, x, { hid: x.id, id: x.id + '.' + sel, progress: 0 })); } }, icon('repeat'), x.text + (x.target ? ', ' + num(x.target) + ' ' + x.unit : '')), h('button.x', { type: 'button', 'aria-label': 'Stop repeating ' + x.text, onclick: () => { const was = P().habits; endHabit(x.id, today()); edit(today(), ts => ts.filter(y => y.hid !== x.id || y.progress > 0)); redo(repeatSheet); toast(x.text + ' stopped.', [['Undo', () => { S.saveProfile({ habits: was }); redo(repeatSheet); }]]); } }, icon('bin')))) : h('p', {}, 'Nothing yet. Add a task and choose its days.'));
+    openSheet('What repeats', habits.length ? habits.map(x => h('div.line', {}, h('button.chip', { type: 'button', style: 'flex:1', onclick: () => { const t = list(today()).find(y => y.hid === x.id); sel = today(); editor(t || Object.assign({}, x, { hid: x.id, id: x.id + '.' + sel, progress: 0, ghost: true })); } }, icon('repeat'), x.text + (x.target ? ', ' + num(x.target) + ' ' + x.unit : '')), h('button.x', { type: 'button', 'aria-label': 'Stop repeating ' + x.text, onclick: () => { const was = P().habits; endHabit(x.id, today()); edit(today(), ts => ts.filter(y => y.hid !== x.id || y.progress > 0)); redo(repeatSheet); toast(x.text + ' stopped.', [['Undo', () => { S.saveProfile({ habits: was }); redo(repeatSheet); }]]); } }, icon('bin')))) : h('p', {}, 'Nothing yet. Add a task and choose its days.'));
   }
   function knowSheet() {
     const mem = P().memory || [], nw = h('input', { type: 'text', placeholder: 'Something it should know', 'aria-label': 'Something it should know', maxLength: 160, autocomplete: 'off', id: 'new-memory' }), put = a => { S.saveProfile({ memory: a }); redo(knowSheet); };
@@ -687,6 +729,7 @@
   }
   S.account.listen(what => {
     if (what === 'sync' && S.account.arrived && !S.account.trouble) keepOwn();
+    if (what === 'full') return toast('This phone is out of space. Free some up so Rise can keep saving.', null, 9000);
     const line = $('saved'), at = $('acct'); if (line) line.textContent = saved(); if (at) at.textContent = acct();
     if (what === 'in') { mend(); if (!busy) go2(null); } else if (what === 'left') { if (!busy) { closeSheet(); stage = null; draw(); } } else if (what === 'out') { closeSheet(); stage = null; draw(); toast('Please log in again.'); } else if (what === 'recovery') newPassword();
     else if (what === 'sync' && hop()) return; else if (what === 'sync' && !busy && !stage && (!started() || app.querySelector('.waiting'))) draw(true);
@@ -706,20 +749,32 @@
       S.saveProfile({ v: 2, createdAt: Date.now(), start: t, seen: 0, habits, goals: {}, memory: [], prayers: [], remember: true }); ring(2, true); buzz([15, 50, 30]); stage = null; go('today');
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }, 'wide big gold'); begin.disabled = true;
-    const it = D.AREAS.flatMap(a => D.IDEAS[a].slice(0, 3)).map(s => { const a = D.AREAS.find(x => D.IDEAS[x].includes(s)), c = h('button.card', { type: 'button', class: 'a-' + a, 'aria-pressed': 'false', style: '--p:0', onclick: () => { on.has(s) ? on.delete(s) : on.add(s); const y = on.has(s); c.classList.toggle('done', y); c.setAttribute('aria-pressed', String(y)); if (y) { ring(Math.min(on.size - 1, 7)); buzz(12); } begin.disabled = !on.size; begin.textContent = on.size ? 'Begin' : 'Pick at least one'; } }, h('div.level'), h('div.art.ghost'), h('div.art.color'), h('div.open', {}, h('strong', {}, s)), h('div.ctl', {}, h('span.tick', { style: 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center' }, icon('check')))); return c; });
-    app.replaceChildren(h('section.board.page', { style: 'padding-bottom:130px' }, h('h1', {}, 'What will you keep every day?'), h('p.soft', {}, 'Tap a few. You can change, add or remove anything later.'), h('div.pick', {}, it), btn('I’ll write my own', () => { S.saveProfile({ v: 2, createdAt: Date.now(), start: R.dayKey(new Date()), seen: 0, habits: [], goals: {}, memory: [], prayers: [], remember: true }); stage = null; go('today'); editor(); }, 'wide plain', 'pen'), S.account.signed ? btn('Use another account', logOut, 'wide sm plain') : null, h('div', { style: 'position:fixed;z-index:5;left:16px;right:16px;bottom:calc(var(--sb) + 18px);max-width:520px;margin:auto' }, begin)));
+    const it = D.AREAS.flatMap(a => D.IDEAS[a].slice(0, 3)).map(s => { const a = D.AREAS.find(x => D.IDEAS[x].includes(s)), c = h('button.card', { type: 'button', class: 'a-' + a, 'aria-pressed': 'false', style: '--p:0', onclick: () => { on.has(s) ? on.delete(s) : on.add(s); const y = on.has(s); c.classList.toggle('done', y); c.setAttribute('aria-pressed', String(y)); if (y) { ring(Math.min(on.size - 1, 7)); buzz(12); } begin.disabled = !on.size; begin.textContent = on.size ? 'Begin' : 'Pick at least one'; } }, h('div.art.ghost'), h('div.art.color'), h('div.open', {}, h('strong', {}, s)), h('div.ctl', {}, h('span.tick', { style: 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center' }, icon('check')))); return c; });
+    app.replaceChildren(h('section.board.page', { style: 'padding-bottom:130px' }, h('h1', {}, 'What will you keep every day?'), h('p.soft', {}, 'Tap a few. You can change, add or remove anything later.'), h('div.pick', {}, it), btn('I’ll write my own', () => { S.saveProfile({ v: 2, createdAt: Date.now(), start: R.dayKey(new Date()), seen: 0, habits: [], goals: {}, memory: [], prayers: [], remember: true }); stage = null; go('today'); editor(); }, 'wide plain', 'pen'), S.account.signed ? btn('Use another account', logOut, 'wide sm plain') : null, h('div.begin', {}, begin)));
   }
+
+  /* ---------- The phone's back button ---------- */
+  // Each thing opened on top of Today is one step back: a sheet, a whole-screen moment, a tab, another day.
+  let at = (history.state && history.state.rise) || 0, going = 0, navT;
+  const deep = () => (sheet.open ? 1 : 0) + (stage && stage !== 'choose' ? 1 : 0) + (!started() ? 0 : tab === 'gallery' ? 2 : tab !== 'today' || sel !== today() ? 1 : 0);
+  function nav() { clearTimeout(navT); navT = setTimeout(() => {
+    if (going || busy) return; const d = deep(); try {
+      while (at < d) history.pushState({ rise: ++at }, '');
+      if (at > d) { const n = at - d; at = d; going = setTimeout(() => { going = 0; nav(); }, 700); history.go(-n); }
+    } catch (e) {} }, 0); }
+  function back() { if (sheet.open) return closeSheet(); if (stage) { if (stage === 'quiz') test = null; return leave(); } if (tab === 'gallery') return go('you'); visit(today()); }
+  addEventListener('popstate', e => { const n = (e.state && e.state.rise) || 0; at = n; if (going) { clearTimeout(going); going = 0; return nav(); } if (busy) return; for (let i = 0; i < 4 && deep() > n; i++) back(); nav(); });
 
   /* ---------- Drawing ---------- */
   function go(t) { tab = t; stage = null; if (t === 'today' && !S.demo) sel = today(); draw(); }
-  function refresh() { if (busy) return; if (tab === 'today' && !stage && parts && parts.title.isConnected) fill(); else draw(true); }
+  function refresh() { if (busy || stage) return; if (tab === 'today' && !stage && parts && parts.title.isConnected) fill(); else draw(true); }
   function draw(same) {
     if (busy) return; if (!started() && !stage && S.account.signed && S.account.arrived) stage = 'choose'; const on = started(), whole = (!on && stage !== 'choose') || (stage && stage !== 'choose'); if (!sel || !on) sel = today();
     root.classList.toggle('full', !!whole); tabs.hidden = !on || !!whole; if (!same) scrollTo(0, 0);
     if (!on) stage === 'choose' && !S.locked ? chooseView() : S.locked && stage === 'forgot' ? forgotView() : S.locked && (stage === 'join' || stage === 'login') ? accountView(stage === 'join') : welcome(); else if (stage) ({ pray: prayView, focus: focusView, done: doneView, ask: askView, quiz: quizView })[stage](); else ({ today: todayView, days: daysView, bible: bibleView, gallery: galleryView, you: youView })[tab]();
     [...tabs.children].forEach(b => b.dataset.t && (b.dataset.t === (tab === 'gallery' ? 'you' : tab) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     if (stage === 'pray' && !calm.matches) { vigil.src = 'gif/vigil-' + hung().id + '.gif'; vigil.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => vigil.classList.add('on'))); } else if (!vigil.hidden) { vigil.classList.remove('on'); setTimeout(() => { if (stage !== 'pray') vigil.hidden = true; }, 1600); }
-    light();
+    if (stage !== 'pray' && stage !== 'focus') awake(false); light(); nav();
   }
   const tabBtn = (t, l, i) => h('button', { type: 'button', 'data-t': t, onclick: () => { if (tab === t && !stage) { if (t === 'today' && sel !== today()) return visit(today()); return scrollTo({ top: 0, behavior: 'smooth' }); } month = null; go(t); } }, icon(i), l);
   tabs.append(tabBtn('today', 'Today', 'sun'), tabBtn('days', 'Days', 'grid'), h('button.plus', { type: 'button', 'aria-label': 'Add a task', onclick: () => { if (tab !== 'today') go('today'); editor(); } }, icon('plus')), tabBtn('bible', 'Bible', 'book'), tabBtn('you', 'You', 'me'));
@@ -746,7 +801,7 @@
   const wake = () => { const t = today(); if (t !== was && !busy && !typing() && !stage) { was = t; go('today'); rise(); } };
   setInterval(wake, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); if (stage === 'focus') awake(true); } });
   // Where a shortcut sends you.
-  const open = hash => { if (!started() || busy) return; if (hash === '#add') { go('today'); editor(); } if (hash === '#pray') { go('today'); if (!day(sel).prayed) enter('pray'); } if (hash === '#close') { go('today'); if (!day(sel).closed && list(sel).length) closeDay(); } if (/^#(add|pray|close)$/.test(hash)) history.replaceState(null, '', location.pathname); };
+  const open = hash => { if (!started() || busy) return; if (hash === '#add') { go('today'); editor(); } if (hash === '#pray') { go('today'); if (!day(sel).prayed) enter('pray'); } if (hash === '#close') { go('today'); if (!day(sel).closed && list(sel).length) closeDay(); } if (/^#(add|pray|close)$/.test(hash)) history.replaceState(history.state, '', location.pathname); };
   addEventListener('hashchange', () => open(location.hash));
   try { localStorage.removeItem('rise.key'); } catch (e) {}   // the old place for a person's own AI key
   // The old address sends people on, once nothing is left on it.
@@ -755,5 +810,9 @@
   if (!hop()) { draw(); rise(); } S.connect().catch(() => {});
   if (S.account.badLink) { history.replaceState(null, '', location.pathname); toast('That link has expired or was already used. Ask for a new one.', null, 9000); }
   open(location.hash); setTimeout(() => { if (S.account.signed) unpush(); }, 4000);
-  if ('serviceWorker' in navigator && !window.claude && isSecureContext && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !window.claude && isSecureContext && /^https?:$/.test(location.protocol)) {
+    const sw = navigator.serviceWorker, had = !!sw.controller; let fresh = false, looked = Date.now(); const turn = () => { if (fresh && !busy && !stage && !typing()) { fresh = false; location.reload(); } };
+    sw.register('sw.js').catch(() => {}); sw.addEventListener('controllerchange', () => { if (had) { fresh = true; turn(); } });
+    document.addEventListener('visibilitychange', () => { turn(); if (!document.hidden && Date.now() - looked > 9e5) { looked = Date.now(); sw.getRegistration().then(g => g && g.update()).catch(() => {}); } });
+  }
 })();
